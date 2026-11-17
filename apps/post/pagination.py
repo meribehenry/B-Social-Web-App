@@ -5,16 +5,14 @@ from rest_framework.exceptions import ValidationError
 
 class PostCursorPagination(DynamicCursorPagination):
     ordering = "-date_created"
-    ordering_fields = ["date_created", "like_count"]
+    ordering_fields = ['date_created', 'likes_count', 'comments_count']
 
     ORDERING_MAP = {
     'likes_count': 'analytics__likes_count',
     'comments_count': 'analytics__comments_count',
     'date_created': 'date_created'
     }
-
-    ordering_fields = ['date_created', 'likes_count', 'comments_count']
-
+    
     def get_ordering(self, request, queryset, view):
         ordering_param = request.query_params.get('ordering', self.ordering)
         cursor = request.query_params.get('cursor')

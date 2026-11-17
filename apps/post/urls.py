@@ -1,6 +1,5 @@
 from django.urls import path
 from . import views as post_views
-from apps.comment.views import CreateCommentView
 
 
 urlpatterns = [

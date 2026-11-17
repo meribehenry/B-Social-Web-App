@@ -370,8 +370,8 @@ class PostService():
 
         if search_term:
             # Handles search pagination
-            paginator.ordering = "-date_joined"
-            paginator.ordering_fields = ["date_joined", "username", "id"]
+            paginator.ordering = "username"
+            paginator.ordering_fields = ["date_joined", "username"]
             paginator.page_size = 10
             paginator.max_page_size = 20
 

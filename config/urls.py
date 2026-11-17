@@ -17,6 +17,7 @@ Including another URLconf
 from django.contrib import admin
 from django.conf import settings
 from django.urls import include, path
+from apps.follow import views as follow_view
 
 
 
@@ -28,6 +29,12 @@ urlpatterns = [
     path(settings.BASE_URL + 'users/', include("apps.user.urls")),
     path(settings.BASE_URL + 'comments/', include("apps.comment.urls")),
     path(settings.BASE_URL + 'posts/<uuid:pk>/comments', include("apps.comment.urls")),
+    path(settings.BASE_URL + 'users/<uuid:pk>/follow/', follow_view.FollowView.as_view(), name="follow"),
+    path(settings.BASE_URL + 'users/<uuid:pk>/followers/', follow_view.GetFollowersView.as_view(), name="followers"),
+    path(settings.BASE_URL + 'users/<uuid:pk>/following/', follow_view.GetFollowingView.as_view(), name="following"),
+
+
+
 ]
 
 

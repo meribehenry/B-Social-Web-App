@@ -1,0 +1,165 @@
+from apps.follow.pagination import FollowCursorPagination
+from apps.follow.serializer import EditFollowSerializer, FollowersIdsSerializer, FollowersSerializer, FollowingIdsSerializer, FollowingSerializer
+from core.response import ServiceResponseBuilder
+from django.contrib.auth import get_user_model
+from apps.user.service import UserService
+from .models import Follow
+from core.pagination import build_pagination_dict
+import uuid
+
+
+User = get_user_model()
+
+class FollowerService():
+    def __init__(self):
+        self.service_response_builder = ServiceResponseBuilder()
+        self.error = {}
+        self.result = {}
+    
+    def follow_user(self, user_to_follow_id, user):
+        user_to_follow = UserService().get_user_object(user_to_follow_id)
+
+        if not user_to_follow:
+            self.error = self.service_response_builder.not_found_error(message="User not found")
+            return self.result, self.error
+
+        if user_to_follow_id == user.id:
+            self.error = self.service_response_builder.validation_error(message="Cannot follow yourself")
+            return self.result, self.error
+        
+        already_followed = Follow.objects.filter(followed_user_id=user_to_follow.id, follower_id=user.id).exists()
+
+        if already_followed:
+            self.error = self.service_response_builder.conflict_error("Already following user")
+            return self.result, self.error 
+
+        Follow.objects.create(follower_id=user.id, followed_user_id=user_to_follow.id)
+
+        self.result = self.service_response_builder.result(status_code=201, message="Successfully followed user")
+        return self.result, self.error 
+    
+    
+    def unfollow_user(self, user_to_follow_id, user):
+        user_to_follow = UserService().get_user_object(user_to_follow_id)
+
+        if not user_to_follow:
+            self.error = self.service_response_builder.not_found_error(message="User not found")
+            return self.result, self.error
+
+        if user_to_follow_id == user.id:
+            self.error = self.service_response_builder.conflict_error(message="Cannot unfollow yourself")
+            return self.result, self.error
+        
+        following_obj = Follow.objects.filter(followed_user_id=user_to_follow.id, follower_id=user.id)
+
+        if not following_obj:
+            self.error = self.service_response_builder.conflict_error("You are not following user")
+            return self.result, self.error
+
+        following_obj.delete()
+        
+        self.result = self.service_response_builder.result(status_code=200, message="Successfully unfollowed user")
+        return self.result, self.error 
+
+
+    def get_followers(self, request, current_view_instance, user_id:uuid.UUID):
+        user = User.objects.filter(id=user_id).first()
+        
+        if not user:
+            self.error = self.service_response_builder.not_found_error(message="User not found")
+            return self.result, self.error
+
+        paginator = FollowCursorPagination()
+        serializer_class = None
+        queryset = None
+
+        get_ids = request.GET.get("get_ids")
+
+        # For followers
+        if not get_ids or get_ids not in {"true", "True"}:
+            queryset = user.followers.all()         # followers queryset
+            serializer_class = FollowersSerializer
+
+        elif get_ids in {"true", "True"}:
+            queryset = user.followers.only("follower_id", "date_created") # followers queryset for ids only
+            serializer_class = FollowersIdsSerializer
+
+        page = paginator.paginate_queryset(queryset, request, view=current_view_instance) 
+        
+        if page is not None:
+            serializer = serializer_class(page, many=True) #type: ignore
+            self.result = self.service_response_builder.result(data={"followers":serializer.data}, 
+                                                                    pagination=build_pagination_dict(paginator)
+                                                                    )
+            return self.result, self.error
+
+        serializer = serializer_class(queryset, many=True)  #type: ignore
+        
+        self.result = self.service_response_builder.result(data={"followers":serializer.data})
+        return self.result, self.error
+    
+
+    def get_following(self, request, current_view_instance, user_id:uuid.UUID):
+        user = User.objects.filter(id=user_id).first()
+
+        if not user:
+            self.error = self.service_response_builder.not_found_error(message="User not found")
+            return self.result, self.error
+
+        paginator = FollowCursorPagination()
+        serializer_class = None
+        queryset = None
+
+        get_ids = request.GET.get("get_ids")
+
+        # For following
+
+        if not get_ids or get_ids not in {"true", "True"}:
+            queryset =  user.following.all()    # following queryset 
+            serializer_class = FollowingSerializer
+
+        elif get_ids in {"true", "True"}:
+            queryset = user.following.only("followed_user_id", "date_created") # following queryset for ids only
+            serializer_class = FollowingIdsSerializer
+
+
+        page = paginator.paginate_queryset(queryset, request, view=current_view_instance) 
+
+        if page is not None:
+            serializer = serializer_class(page, many=True) # type: ignore
+            self.result = self.service_response_builder.result(data={"following":serializer.data}, 
+                                                                    pagination=build_pagination_dict(paginator)
+                                                                    )
+            return self.result, self.error
+
+        serializer = serializer_class(queryset, many=True) #type: ignore
+        
+        self.result = self.service_response_builder.result(data={"following":serializer.data})
+        return self.result, self.error
+        
+
+    def edit_follow(self, followed_user_id, current_user, data):
+        followed_user = UserService().get_user_object(followed_user_id)
+        
+        if not followed_user:
+            self.error = self.service_response_builder.not_found_error(message="User not found")
+            return self.result, self.error
+
+        if current_user.id == followed_user.id:
+            self.error = self.service_response_builder.bad_request_error(message="Invalid request")
+            return self.result, self.error
+
+        serializer = EditFollowSerializer(data=data)
+        serializer.is_valid()
+
+        already_followed = Follow.objects.filter(followed_user_id=followed_user.id, follower_id=current_user.id).first()
+
+        if not already_followed:
+            self.error = self.service_response_builder.not_found_error("You are not following this user")
+            return self.result, self.error 
+       
+        already_followed.allow_notifications = serializer.validated_data.get("allow_notifications")
+        already_followed.save(update_fields=["allow_notifications"])
+
+        self.result = self.service_response_builder.result(status_code=201, message="Successfully updated")
+        return self.result, self.error 

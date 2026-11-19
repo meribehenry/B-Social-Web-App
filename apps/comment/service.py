@@ -178,3 +178,6 @@ class CommentReplyService():
 
         self.result = self.service_response_builder.result(data={key_to_use:serializer.data})
         return self.result, self.error
+
+    def get_comment_model(self):
+        return Comment

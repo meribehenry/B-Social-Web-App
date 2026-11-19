@@ -5,8 +5,8 @@ from rest_framework import generics
 from core.response import APIErrorResponseHandler, APISuccessResponseHandler
 
 
-api_success_response = APISuccessResponseHandler()
-api_error_response = APIErrorResponseHandler()
+api_success_response_handler = APISuccessResponseHandler()
+api_error_response_handler = APIErrorResponseHandler()
 
 
 class FollowView(APIView):
@@ -19,13 +19,13 @@ class FollowView(APIView):
         result, error = follow_service.follow_user(user_to_follow_id, request.user)
 
         if error:
-            return api_error_response.error(
+            return api_error_response_handler.error(
                 message=error.get("message"),
                 error=error.get("error"),
                 status_code=error.get("status_code")
             )
 
-        return api_success_response.success(
+        return api_success_response_handler.success(
             message=result.get("message"),
             data=result.get("data"),
             status_code=result.get("status_code"),
@@ -39,13 +39,13 @@ class FollowView(APIView):
         result, error = follow_service.edit_follow(followed_user_id, request.user, request.data)
 
         if error:
-            return api_error_response.error(
+            return api_error_response_handler.error(
                 message=error.get("message"),
                 error=error.get("error"),
                 status_code=error.get("status_code")
             )
 
-        return api_success_response.success(
+        return api_success_response_handler.success(
             message=result.get("message"),
             data=result.get("data"),
             status_code=result.get("status_code"),
@@ -59,13 +59,13 @@ class FollowView(APIView):
         result, error = follow_service.unfollow_user(user_to_follow_id, request.user)
 
         if error:
-            return api_error_response.error(
+            return api_error_response_handler.error(
                 message=error.get("message"),
                 error=error.get("error"),
                 status_code=error.get("status_code")
             )
 
-        return api_success_response.success(
+        return api_success_response_handler.success(
             message=result.get("message"),
             data=result.get("data"),
             status_code=result.get("status_code"),
@@ -82,13 +82,13 @@ class GetFollowersView(APIView):
         result, error = follow_service.get_followers(request, self, user_id)
 
         if error:
-            return api_error_response.error(
+            return api_error_response_handler.error(
                 message=error.get("message"),
                 error=error.get("error"),
                 status_code=error.get("status_code")
             )
 
-        return api_success_response.success(
+        return api_success_response_handler.success(
             message=result.get("message"),
             data=result.get("data"),
             status_code=result.get("status_code"),
@@ -106,13 +106,13 @@ class GetFollowingView(APIView):
         result, error = follow_service.get_following(request, self, user_id)
 
         if error:
-            return api_error_response.error(
+            return api_error_response_handler.error(
                 message=error.get("message"),
                 error=error.get("error"),
                 status_code=error.get("status_code")
             )
 
-        return api_success_response.success(
+        return api_success_response_handler.success(
             message=result.get("message"),
             data=result.get("data"),
             status_code=result.get("status_code"),

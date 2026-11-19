@@ -36,6 +36,7 @@ ALLOWED_HOSTS = []
 # Application definition
 
 INSTALLED_APPS = [
+    'apps.reaction.apps.ReactionConfig',
     'apps.follow.apps.FollowConfig',
     'apps.comment.apps.CommentConfig',
     'apps.user.apps.UserConfig',

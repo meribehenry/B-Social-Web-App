@@ -1,5 +1,5 @@
 from apps.follow.pagination import FollowCursorPagination
-from apps.follow.serializer import EditFollowSerializer, FollowersIdsSerializer, FollowersSerializer, FollowingIdsSerializer, FollowingSerializer
+from apps.follow.serializer import EditFollowSerializer, FollowersSerializer, FollowingSerializer
 from core.response import ServiceResponseBuilder
 from django.contrib.auth import get_user_model
 from apps.user.service import UserService
@@ -81,21 +81,23 @@ class FollowerService():
             serializer_class = FollowersSerializer
 
         elif get_ids in {"true", "True"}:
-            queryset = user.followers.only("follower_id", "date_created") # followers queryset for ids only
-            serializer_class = FollowersIdsSerializer
+            queryset = user.followers.order_by("-date_created").values_list("follower_id", flat=True) # followers queryset for ids only
 
-        page = paginator.paginate_queryset(queryset, request, view=current_view_instance) 
-        
-        if page is not None:
-            serializer = serializer_class(page, many=True) #type: ignore
-            self.result = self.service_response_builder.result(data={"followers":serializer.data}, 
+        if not get_ids:
+            page = paginator.paginate_queryset(queryset, request, view=current_view_instance) 
+            
+            if page is not None:
+                serializer = serializer_class(page, many=True) #type: ignore
+                self.result = self.service_response_builder.result(data={"followers":serializer.data}, 
                                                                     pagination=build_pagination_dict(paginator)
-                                                                    )
+                                                                   )
+            
+            serializer = serializer_class(queryset, many=True) #type: ignore
             return self.result, self.error
 
-        serializer = serializer_class(queryset, many=True)  #type: ignore
-        
-        self.result = self.service_response_builder.result(data={"followers":serializer.data})
+        data = [str(user_id) for user_id in queryset]
+         
+        self.result = self.service_response_builder.result(data={"followers":data})
         return self.result, self.error
     
 
@@ -119,22 +121,23 @@ class FollowerService():
             serializer_class = FollowingSerializer
 
         elif get_ids in {"true", "True"}:
-            queryset = user.following.only("followed_user_id", "date_created") # following queryset for ids only
-            serializer_class = FollowingIdsSerializer
+            queryset = user.following.order_by("-date_created").values_list("followed_user_id", flat=True) # following queryset for ids only
 
 
-        page = paginator.paginate_queryset(queryset, request, view=current_view_instance) 
+        if not get_ids:
+            page = paginator.paginate_queryset(queryset, request, view=current_view_instance) 
 
-        if page is not None:
-            serializer = serializer_class(page, many=True) # type: ignore
-            self.result = self.service_response_builder.result(data={"following":serializer.data}, 
-                                                                    pagination=build_pagination_dict(paginator)
-                                                                    )
+            if page is not None:
+                serializer = serializer_class(page, many=True) # type: ignore
+                self.result = self.service_response_builder.result(data={"following":serializer.data}, 
+                                                                        pagination=build_pagination_dict(paginator)
+                                                                        )
+            serializer = serializer_class(queryset, many=True) #type: ignore
+                
             return self.result, self.error
 
-        serializer = serializer_class(queryset, many=True) #type: ignore
-        
-        self.result = self.service_response_builder.result(data={"following":serializer.data})
+        data = [str(user_id) for user_id in queryset]
+        self.result = self.service_response_builder.result(data={"following":data})
         return self.result, self.error
         
 

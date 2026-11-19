@@ -9,10 +9,8 @@ from apps.upload.service import UploadService
 from apps.upload.tasks import delete_media_file_task
 from core.logger.logger_client import get_logger
 from .filter import PostFilter
-from django_filters.rest_framework import DjangoFilterBackend
 from apps.post.pagination import PostCursorPagination
 from .filter import PostFilter
-from rest_framework.response import Response
 from django.db.models import Q, Count, Prefetch
 from core.pagination import build_pagination_dict
 from django.contrib.auth import get_user_model

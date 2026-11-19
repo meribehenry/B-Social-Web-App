@@ -4,8 +4,8 @@ from rest_framework.exceptions import ValidationError
 
 
 class FollowCursorPagination(DynamicCursorPagination):
-    page_size = 2
-    max_page_size = 3
+    page_size = 15
+    max_page_size = 30
     ordering = "-date_created"
     ordering_fields = ["date_created"]
 

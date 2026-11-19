@@ -1,0 +1,184 @@
+from apps.reaction.models import Reaction
+from apps.reaction.serializer import ToggleReactionSerializer
+from core.response import ServiceResponseBuilder
+from apps.post.service import PostService
+from apps.comment.service import CommentReplyService
+
+
+Post = PostService().get_post_model()
+Comment = CommentReplyService().get_comment_model()
+
+
+
+class PostReactionService():
+    def __init__(self):
+        self.service_response_builder = ServiceResponseBuilder()
+        self.error = {}
+        self.result = {}
+
+
+    def toggle_reaction(self, post_id, current_user, data):
+        serializer = ToggleReactionSerializer(data=data)
+        serializer.is_valid(raise_exception=True)
+        reaction_type = serializer.validated_data.get("reaction_type")
+
+        post = Post.objects.filter(id=post_id).first()
+
+        if not post:
+            return self.result, self.service_response_builder.not_found_error(message="Post not found")
+
+        post_reaction = Reaction.objects.filter(post_id=post.id, user_id=current_user.id).first()
+
+        if post_reaction is None:
+                post_reaction = Reaction.objects.create(reaction_type=reaction_type, post_id=post.id, user_id=current_user.id)
+
+                self.result = self.service_response_builder.result(f"Post {reaction_type}d", 201)
+
+        else:
+            if post_reaction.reaction_type == reaction_type:
+                self.error = self.service_response_builder.conflict_error(f"Post already {reaction_type}d")
+                return self.result, self.error
+            
+            post_reaction.reaction_type = reaction_type
+            post_reaction.save(update_fields=["reaction_type"])
+            
+            self.result = self.service_response_builder.result(f"Changed to {reaction_type}d", 200)
+        return self.result, self.error
+
+
+    def remove_reaction(self, post_id, current_user):
+
+        post = Post.objects.filter(id=post_id).first()
+
+        if not post:
+            return self.result, self.service_response_builder.not_found_error(message="Post not found")
+
+        post_reaction = Reaction.objects.filter(post_id=post.id, user_id=current_user.id).first()
+
+        if not post_reaction:
+            self.error = self.service_response_builder.not_found_error("No reaction found")
+            return self.result, self.error 
+
+        post_reaction.delete()
+        
+        self.result = self.service_response_builder.result("Reaction removed")
+        return self.result, self.error
+
+
+    def get_reacted_post_ids(self, current_user, reaction_type=None):
+
+        if reaction_type and reaction_type not in ("like", "dislike"):
+            self.error = self.service_response_builder.bad_request_error("Invalid reaction type must be either (like) or (dislike)")
+            return  self.result, self.error
+
+        reactions = {
+            "like":  [],
+            "dislike":  [],
+        }
+                
+
+        if reaction_type:
+            queryset = Reaction.objects.filter(
+                user=current_user, reaction_type=reaction_type, post_id__isnull=False).order_by("-date_created").values_list("post_id", flat=True)
+        else:
+            queryset = Reaction.objects.filter(user=current_user, post_id__isnull=False).order_by("-date_created").values_list("post_id", "reaction_type")
+
+
+        for reaction in queryset:
+            if reaction_type:
+                reactions[reaction_type].append(reaction.post_id)
+            else:
+                reactions[reaction[1]].append(reaction[0])
+
+     
+        self.result = self.service_response_builder.result(data=reactions)
+
+        return self.result, self.error
+
+
+class CommentReplyReactionService():
+    def __init__(self):
+        self.service_response_builder = ServiceResponseBuilder()
+        self.error = {}
+        self.result = {}
+
+
+    def toggle_reaction(self, comment_id, current_user, data):
+        serializer = ToggleReactionSerializer(data=data)
+        serializer.is_valid(raise_exception=True)
+        reaction_type = serializer.validated_data.get("reaction_type")
+        
+        comment = Comment.objects.filter(id=comment_id).first()
+
+        if not comment:
+            return self.result, self.service_response_builder.not_found_error(message="Not found")
+
+        have_parent = True if comment.parent else False
+
+        comment_reaction = Reaction.objects.filter(comment_id=comment.id, user_id=current_user.id).first()
+
+        if comment_reaction is None:
+                comment_reaction = Reaction.objects.create(reaction_type=reaction_type, comment_id=comment.id, user_id=current_user.id)
+
+                self.result = self.service_response_builder.result(f"{"Comment" if not have_parent else "Reply"} {reaction_type}d", 201)
+
+        else:
+            if comment_reaction.reaction_type == reaction_type:
+                self.error = self.service_response_builder.conflict_error(f"{"Comment" if not have_parent else "Reply"} already {reaction_type}d")
+                return self.result, self.error
+            
+            comment_reaction.reaction_type = reaction_type
+            comment_reaction.save(update_fields=["reaction_type"])
+            
+            self.result = self.service_response_builder.result(f"Changed to {reaction_type}d", 200)
+        
+        return self.result, self.error
+
+
+    def remove_reaction(self, comment_id, current_user):
+
+        comment = Comment.objects.filter(id=comment_id).first()
+
+        if not comment:
+            return self.result, self.service_response_builder.not_found_error(message="Post not found")
+
+        comment_reaction = Reaction.objects.filter(comment_id=comment.id, user_id=current_user.id).first()
+
+        if not comment_reaction:
+            self.error = self.service_response_builder.not_found_error("No reaction found")
+            return self.result, self.error 
+
+        comment_reaction.delete()
+        
+        self.result = self.service_response_builder.result("Reaction removed")
+        return self.result, self.error
+
+
+    def get_reacted_comment_ids(self, current_user, reaction_type=None):
+        if reaction_type and reaction_type not in ("like", "dislike"):
+            self.error = self.service_response_builder.bad_request_error("Invalid reaction type must be either (like) or (dislike)")
+            return  self.result, self.error
+
+        reactions = {
+            "like":  [],
+            "dislike":  [],
+        }
+                
+
+        if reaction_type:
+            queryset = Reaction.objects.filter(
+                user=current_user, reaction_type=reaction_type, comment_id__isnull=False).order_by("-date_created").values_list("comment_id", flat=True)
+        else:
+            queryset = Reaction.objects.filter(user=current_user, comment_id__isnull=False).order_by("-date_created").values_list("comment_id", "reaction_type")
+
+
+        for reaction in queryset:
+            if reaction_type:
+                reactions[reaction_type].append(reaction.comment_id)
+            else:
+                reactions[reaction[1]].append(reaction[0])
+     
+
+        self.result = self.service_response_builder.result(data=reactions)
+
+        return self.result, self.error

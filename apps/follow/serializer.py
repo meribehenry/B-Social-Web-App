@@ -41,11 +41,11 @@ class FollowingSerializer(serializers.ModelSerializer):
         fields = ["followed_user", "date_created", "allow_notifications"]
 
 
-class FollowingIdsSerializer(serializers.Serializer):
-    def to_representation(self, instance):
-        return str(instance.followed_user_id) 
+# class FollowingIdsSerializer(serializers.Serializer):
+#     def to_representation(self, instance):
+#         return str(instance.followed_user_id) 
 
 
-class FollowersIdsSerializer(serializers.Serializer):
-    def to_representation(self, instance):
-        return str(instance.follower_id) 
+# class FollowersIdsSerializer(serializers.Serializer):
+#     def to_representation(self, instance):
+#         return str(instance.follower_id) 

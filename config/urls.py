@@ -35,10 +35,7 @@ urlpatterns = [
     path(settings.BASE_URL + 'users/<uuid:pk>/following/', follow_view.GetFollowingView.as_view(), name="following"),
     path(settings.BASE_URL + 'posts/<uuid:pk>/reaction', reaction_view.PostReactionView.as_view(), name="post-reaction"),
     path(settings.BASE_URL + 'comments/<uuid:pk>/reaction', reaction_view.CommentReplyReactionView.as_view(), name="comment-reaction"),
-
-
-
-
+    path(settings.BASE_URL + 'notifications/', include("apps.notification.urls")),
 
 ]
 

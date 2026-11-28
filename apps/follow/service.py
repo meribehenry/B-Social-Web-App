@@ -166,3 +166,12 @@ class FollowerService():
 
         self.result = self.service_response_builder.result(status_code=201, message="Successfully updated")
         return self.result, self.error 
+
+
+    def get_followers_ids(self, user, as_string=False, allow_notifications=True):
+        if not as_string:
+            return user.followers.filter(allow_notifications=allow_notifications).order_by("-date_created").values_list("follower_id", flat=True) # following queryset for ids only
+
+        return [str(x) for x in user.followers.filter(allow_notifications=allow_notifications).order_by("-date_created").values_list("follower_id", flat=True)]
+
+

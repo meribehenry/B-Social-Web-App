@@ -1,6 +1,5 @@
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework_simplejwt.serializers import TokenRefreshSerializer
-from django.contrib.auth.hashers import make_password
 from .services.refresh_token.service import is_refresh_token_revoked
 from rest_framework import serializers
 from django.contrib.auth import get_user_model

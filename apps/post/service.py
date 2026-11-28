@@ -144,6 +144,11 @@ class PostService():
                 data = {"post": PostSerializer(optimised_post).data}
             )
 
+            from apps.notification.tasks import create_activity_task, notify_online_users
+
+            create_activity_task.delay(str(current_user.id), activity_type="post", post_id=str(optimised_post.id))
+            notify_online_users.delay(str(current_user.id), "post", recipient_id=None, post_id=str(optimised_post.id), comment_id=None)
+
             logger.info("Post successfully created")
             return self.result, self.error
 
@@ -336,6 +341,7 @@ class PostService():
 
         if search_term:
             User = get_user_model()
+            
             queryset = User.objects.filter(
                 Q(username__icontains=search_term) |
                 Q(profile__display_name__icontains=search_term) |
@@ -349,12 +355,11 @@ class PostService():
         else:
             queryset = Post.objects.defer("batch_id").select_related("author").prefetch_related("medias", "tags").all() 
 
-
             # Apply django-filter
             filterset = PostFilter(request.GET, queryset=queryset, request=request)
             if not filterset.is_valid():
                 self.error = {
-                    "message": "Filter invalid", 
+                    "message": "Invalid filter", 
                     "error": filterset.errors,
                     "status_code": status.HTTP_400_BAD_REQUEST
                     }

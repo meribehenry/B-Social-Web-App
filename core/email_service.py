@@ -1,5 +1,4 @@
 from .logger.logger_client import get_logger
-from concurrent.futures import ThreadPoolExecutor
 from django.template.loader import get_template
 import os
 import requests
@@ -7,8 +6,6 @@ import requests
 
 
 logger = get_logger(__name__)
-
-executor = ThreadPoolExecutor(max_workers=20)
 
 
 class EmailService():
@@ -66,23 +63,23 @@ class EmailService():
 
         except requests.exceptions.Timeout:
             logger.error("Brevo timed out")
-            raise requests.exceptions.Timeout
+            # raise requests.exceptions.Timeout
 
         except requests.exceptions.ConnectionError:
             logger.error("Cannot connect to Brevo")
-            raise requests.exceptions.ConnectionError
+            # raise requests.exceptions.ConnectionError
 
         except requests.exceptions.HTTPError:
             logger.error("Brevo HTTP Error")
-            raise requests.exceptions.HTTPError
+            # raise requests.exceptions.HTTPError
 
         except requests.exceptions.RequestException:
             logger.error("Unexpected Brevo error")
-            raise requests.exceptions.RequestException
+            # raise requests.exceptions.RequestException
 
         except Exception:
             logger.error("Unexpected error occured") 
-            raise Exception      
+            # raise Exception      
 
     
     def send_email(self, email:str, values:dict, subject:str, template_name=None, html_content_to_add=None,):

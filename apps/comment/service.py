@@ -53,19 +53,31 @@ class CommentReplyService():
 
         comment = Comment.objects.create(content=content, author=current_user, post=post, parent=parent_comment)
 
+        comment = Comment.objects.select_related("author").filter(id=comment.id).first()
+
+
         name_to_send = "comment" if not comment.parent else "reply"
         self.result = self.service_response_builder.result(message=f"{name_to_send.title()} created successfully", 
                                                         data={name_to_send: CommentSerializer(comment).data},
                                                         status_code=201)
 
-        return self.result, self.error
+        from apps.notification.tasks import create_notification_with_activity_task, notify_online_users
+
+        # Prevents author of a comment and author of a post from getting notified if the comment on their post or reply their comment. Also prevents notifying their followers as well
+        if (not parent_comment and current_user == post.author) or (parent_comment and current_user == parent_comment.author):
+            return self.result, self.error
+        
+        
+        create_notification_with_activity_task.delay(recipient_id=post.author.id if not parent_comment else parent_comment.author.id, actor_id=current_user.id, notification_type=name_to_send, comment_id=str(comment.id)) 
+        notify_online_users.delay(str(current_user.id), name_to_send, recipient_id=str(post.author.id if not parent_comment else parent_comment.author.id), post_id=None, comment_id=str(comment.id))
+
 
     
     def edit_comment_or_reply(self, comment_id:uuid.UUID, data:dict, current_user):
         """
         This handles comment and reply edition
         """
-        comment = Comment.objects.filter(id=comment_id).first()
+        comment = Comment.objects.select_related("author").filter(id=comment_id).first()
 
         if not comment:
             self.error = self.service_response_builder.not_found_error(message="Not found")

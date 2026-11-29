@@ -23,6 +23,7 @@ class PostReactionService():
         reaction_type = serializer.validated_data.get("reaction_type")
 
         post = Post.objects.filter(id=post_id).first()
+        initial_reaction = False
 
         if not post:
             return self.result, self.service_response_builder.not_found_error(message="Post not found")
@@ -33,6 +34,7 @@ class PostReactionService():
                 post_reaction = Reaction.objects.create(reaction_type=reaction_type, post_id=post.id, user_id=current_user.id)
 
                 self.result = self.service_response_builder.result(f"Post {reaction_type}d", 201)
+                initial_reaction = True
 
         else:
             if post_reaction.reaction_type == reaction_type:
@@ -43,6 +45,13 @@ class PostReactionService():
             post_reaction.save(update_fields=["reaction_type"])
             
             self.result = self.service_response_builder.result(f"Changed to {reaction_type}d", 200)
+
+        if initial_reaction and post_reaction.reaction_type == "like" and post.author != current_user:
+            from apps.notification.tasks import create_notification_with_activity_task, notify_online_users_task
+
+            create_notification_with_activity_task.delay(str(post.author.id), str(current_user.id), "like", post_id=str(post.id))
+            notify_online_users_task.delay(str(current_user.id), "like", target_user_id=str(post.author.id), post_id=str(post.id))
+
         return self.result, self.error
 
 
@@ -74,8 +83,7 @@ class PostReactionService():
         reactions = {
             "like":  [],
             "dislike":  [],
-        }
-                
+        }           
 
         if reaction_type:
             queryset = Reaction.objects.filter(
@@ -114,6 +122,7 @@ class CommentReplyReactionService():
             return self.result, self.service_response_builder.not_found_error(message="Not found")
 
         have_parent = True if comment.parent else False
+        initial_reaction = False
 
         comment_reaction = Reaction.objects.filter(comment_id=comment.id, user_id=current_user.id).first()
 
@@ -121,6 +130,7 @@ class CommentReplyReactionService():
                 comment_reaction = Reaction.objects.create(reaction_type=reaction_type, comment_id=comment.id, user_id=current_user.id)
 
                 self.result = self.service_response_builder.result(f"{"Comment" if not have_parent else "Reply"} {reaction_type}d", 201)
+                initial_reaction = True
 
         else:
             if comment_reaction.reaction_type == reaction_type:
@@ -131,7 +141,18 @@ class CommentReplyReactionService():
             comment_reaction.save(update_fields=["reaction_type"])
             
             self.result = self.service_response_builder.result(f"Changed to {reaction_type}d", 200)
-        
+
+        if initial_reaction and comment_reaction.reaction_type == "like" and comment.author != current_user:
+            from apps.notification.tasks import create_notification_with_activity_task, notify_online_users_task
+
+            create_notification_with_activity_task.delay(str(comment.author.id), str(current_user.id), "like", comment_id=str(comment.id))
+            
+            if not have_parent:
+                notify_online_users_task.delay(str(current_user.id), "like", target_user_id=str(comment.author.id), comment_id=str(comment.id))
+            else:
+                notify_online_users_task.delay(str(current_user.id), "like", target_user_id=str(comment.author.id), reply_id=str(comment.id))
+
+                            
         return self.result, self.error
 
 
@@ -162,8 +183,7 @@ class CommentReplyReactionService():
         reactions = {
             "like":  [],
             "dislike":  [],
-        }
-                
+        }            
 
         if reaction_type:
             queryset = Reaction.objects.filter(

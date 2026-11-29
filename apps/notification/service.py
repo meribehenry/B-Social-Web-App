@@ -12,7 +12,6 @@ import time
 
 
 
-
 class NotificationService():
     def __init__(self):
         self.service_response_builder = ServiceResponseBuilder()
@@ -171,33 +170,32 @@ class NotificationService():
             await redis_client.zrem("online_users", current_user_id_str)
 
 
-    def notify_online_users(self, actor, message_type, recipient=None, post_id=None, comment_id=None):
+    def notify_online_users(self, actor, message_type, target_user=None, post_id=None, comment_id=None, reply_id=None):
         if message_type not in {"post", "comment", "reply", "like", "follow"}:
             raise ValueError('Invaild message type. message_type must be either one of the following ("post", "comment", "reply", "like", "follow")')
         
         r = get_app_redis_client()
 
         actor_data = NotificationUserSerializer(actor).data
-        recipent_data = NotificationUserSerializer(recipient).data if recipient else None
+        target_user_data = NotificationUserSerializer(target_user).data if target_user else None
 
         # Create the message
-        message = json.dumps({"actor":actor_data, "recipient":recipent_data, "message_type":message_type, "post_id":post_id, "comment_id":comment_id})
+        message = json.dumps({"actor":actor_data, "target_user":target_user_data, "message_type":message_type, "post_id":post_id, "comment_id":comment_id, "reply_id":reply_id})
 
 
         # Remove users that are offline (If their last checked in was 90 seconds ago)
         r.zremrangebyscore("online_users", 0, time.time() - 90)
 
         # First publish it to the recipient before the actor followers
-        if recipient:
-            score = r.zscore("online_users", str(recipient.id))
+        if target_user:
+            score = r.zscore("online_users", str(target_user.id))
             if score is not None:
-                r.publish(f"user_{str(recipient.id)}_notifications", message)
+                r.publish(f"user_{str(target_user.id)}_notifications", message)
 
 
         actor_followers_ids = FollowerService().get_followers_ids(actor) # Get actor followers ids
         # scores = r..zmscore("online_users", actor_followers_ids)
 
-        print(actor_followers_ids)
         pipe = r.pipeline()
 
         # Get actors follower score (This checks if a follower is online)
@@ -211,9 +209,9 @@ class NotificationService():
         # Publish the message for each of the actor follower online
         for uid, score in zip(actor_followers_ids, scores):     # type: ignore
             if score is not None:
-                if (recipient and uid == str(recipient.id)):
-                    continue
-                pipe.publish(f"user_{uid}_notifications", message)
+                uid_str = str(uid)
+                if not target_user or (target_user and uid_str != str(target_user.id)):  
+                    pipe.publish(f"user_{uid_str}_notifications", message)
         pipe.execute()
 
 

@@ -16,26 +16,32 @@ class FollowerService():
         self.error = {}
         self.result = {}
     
-    def follow_user(self, user_to_follow_id, user):
+    def follow_user(self, user_to_follow_id, current_user):
         user_to_follow = UserService().get_user_object(user_to_follow_id)
 
         if not user_to_follow:
             self.error = self.service_response_builder.not_found_error(message="User not found")
             return self.result, self.error
 
-        if user_to_follow_id == user.id:
+        if user_to_follow_id == current_user.id:
             self.error = self.service_response_builder.validation_error(message="Cannot follow yourself")
             return self.result, self.error
         
-        already_followed = Follow.objects.filter(followed_user_id=user_to_follow.id, follower_id=user.id).exists()
+        already_followed = Follow.objects.filter(followed_user_id=user_to_follow.id, follower_id=current_user.id).exists()
 
         if already_followed:
             self.error = self.service_response_builder.conflict_error("Already following user")
             return self.result, self.error 
 
-        Follow.objects.create(follower_id=user.id, followed_user_id=user_to_follow.id)
+        Follow.objects.create(follower_id=current_user.id, followed_user_id=user_to_follow.id)
 
         self.result = self.service_response_builder.result(status_code=201, message="Successfully followed user")
+
+        from apps.notification.tasks import create_notification_with_activity_task, notify_online_users_task
+
+        create_notification_with_activity_task.delay(str(user_to_follow.id), str(current_user.id), "follow")
+        notify_online_users_task.delay(str(current_user.id), "follow", target_user_id=str(user_to_follow.id))
+
         return self.result, self.error 
     
     

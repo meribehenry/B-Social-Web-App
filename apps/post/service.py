@@ -144,10 +144,10 @@ class PostService():
                 data = {"post": PostSerializer(optimised_post).data}
             )
 
-            from apps.notification.tasks import create_activity_task, notify_online_users
+            from apps.notification.tasks import create_activity_task, notify_online_users_task
 
             create_activity_task.delay(str(current_user.id), activity_type="post", post_id=str(optimised_post.id))
-            notify_online_users.delay(str(current_user.id), "post", recipient_id=None, post_id=str(optimised_post.id), comment_id=None)
+            notify_online_users_task.delay(str(current_user.id), "post", target_user_id=None, post_id=str(optimised_post.id), comment_id=None)
 
             logger.info("Post successfully created")
             return self.result, self.error

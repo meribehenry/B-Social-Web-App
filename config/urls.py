@@ -19,6 +19,7 @@ from django.conf import settings
 from django.urls import include, path
 from apps.follow import views as follow_view
 from apps.reaction import views as reaction_view
+from apps.analytics import views as analytics_view
 
 
 
@@ -36,6 +37,10 @@ urlpatterns = [
     path(settings.BASE_URL + 'posts/<uuid:pk>/reaction', reaction_view.PostReactionView.as_view(), name="post-reaction"),
     path(settings.BASE_URL + 'comments/<uuid:pk>/reaction', reaction_view.CommentReplyReactionView.as_view(), name="comment-reaction"),
     path(settings.BASE_URL + 'notifications/', include("apps.notification.urls")),
+    path(settings.BASE_URL + 'analytics/', include("apps.analytics.urls")),
+    path(settings.BASE_URL + 'posts/<uuid:pk>/analytics', analytics_view.PostAnalyticsView.as_view(), name="get-post-analytics"),
+    path(settings.BASE_URL + 'comments/<uuid:pk>/analytics', analytics_view.CommentAnalyticsView.as_view(), name="get-comment-analytics"),
+    path(settings.BASE_URL + 'admin/site/analytics', analytics_view.SiteTrafficAnalyticsView.as_view(), name="get-site-analytics"),
 
 ]
 

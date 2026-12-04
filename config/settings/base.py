@@ -36,6 +36,7 @@ ALLOWED_HOSTS = []
 # Application definition
 
 INSTALLED_APPS = [
+    'apps.analytics.apps.AnalyticsConfig',
     'apps.notification.apps.NotificationConfig',
     'apps.reaction.apps.ReactionConfig',
     'apps.follow.apps.FollowConfig',

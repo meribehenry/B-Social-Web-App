@@ -1,5 +1,6 @@
 from django.db import transaction
-from apps.upload.models import UploadBatch
+from django.db.models import F
+from apps.upload.models import UploadBatch, UploadSession
 from apps.upload.service import UploadService
 from apps.user.serializer import EditProfileSerializer, ProfileSerializer, UserSerializer
 from core.logger.logger_client import get_logger
@@ -54,14 +55,14 @@ class UserService():
         user.email_verified = True
         user.status = "active"
         user.is_active  = True
-        user.save()
+        user.save(update_fields=["email_verified", "status", "is_active"])
 
     def change_password(self, user, password):
         """
         Changes a user password
         """
         user.password = password
-        user.save()
+        user.save(update_fields=["password"])
 
     def check_username_free(self, username:str) -> bool:
         if not username:
@@ -96,18 +97,18 @@ class UserService():
         self.validate_create_user_values(values)
 
         display_name = values.pop("display_name")
-
-        with transaction.atomic():
-            user = User.objects.create(**values)
-            Profile.objects.create(display_name=display_name, user=user)
+        try:
+            with transaction.atomic():
+                user = User.objects.create(**values)
+                Profile.objects.create(display_name=display_name, user=user)
 
             new_user = User.objects.select_related("profile").get(pk=user.id)
             logger.info("New user created successfully")
             return new_user
-
-        logger.error("Could not create new user")
-
-        return None
+            
+        except Exception:
+            logger.error("Could not create new user")
+            return None
 
     def view_user(self, user_id, current_user):
         user = User.objects.select_related("profile").filter(id=user_id).first()
@@ -138,22 +139,22 @@ class ProfileService():
         self.error = {}
 
 
-    def _add_profile_medias(self, medias, batch, profile):
+    def _add_profile_medias(self, medias, batch, profile, profile_fields_to_update:list):
         logger.info("Adding profile media....")
 
-        for media_info in medias:
-            upload_session = media_info.pop("upload_session")
-            if media_info.get("purpose") == "profile_pic":
-                profile.profile_pic_public_id = media_info.get("public_id")
-                profile.profile_pic_url = media_info.get("secure_url")
+        for upload_session in medias:
 
-                profile.save(update_fields=["profile_pic_url", "profile_pic_public_id"])
+            if upload_session.purpose == "profile_pic":
+                profile.profile_pic_public_id = upload_session.get("public_id")
+                profile.profile_pic_url = upload_session.get("secure_url")
+
+                profile_fields_to_update.extend(["profile_pic_public_id", "profile_pic_ur"])
                 
             else:
-                profile.profile_banner_public_id = media_info.get("public_id")
-                profile.profile_banner_url = media_info.get("secure_url")
+                profile.profile_banner_public_id = upload_session.get("public_id")
+                profile.profile_banner_url = upload_session.get("secure_url")
 
-                profile.save(update_fields=["profile_banner_url", "profile_banner_public_id"])
+                profile_fields_to_update.extend(["profile_banner_url", "profile_banner_public_id"])
 
             upload_session.status = "USED"
             upload_session.updated_at = datetime.now(timezone.utc)
@@ -161,6 +162,8 @@ class ProfileService():
 
         batch.status = "USED"
         batch.updated_at = datetime.now(timezone.utc)
+
+        UploadSession.objects.bulk_update(medias, ["status", "updated_at"])
         batch.save(update_fields=["status", "updated_at"])
 
         logger.info("Successfully added profile media")
@@ -232,83 +235,84 @@ class ProfileService():
 
             medias, batch = validate_result["medias"], validate_result["batch"] 
 
-        with transaction.atomic():
+        try:
+            with transaction.atomic():
+                profile_fields_to_update = []
 
-            if username:
-                self.user_service.save_username(username, profile.user)
+                if username:
+                    self.user_service.save_username(username, profile.user)
 
-            if display_name:
-                profile.display_name = display_name
-                profile.save(update_fields=["display_name"])
+                if display_name:
+                    profile.display_name = display_name
+                    profile_fields_to_update.append("display_name")
 
-            if bio is not None:
-                profile.bio = bio
-                profile.save(update_fields=["bio"])
+                if bio is not None:
+                    profile.bio = bio
+                    profile_fields_to_update.append("bio")
 
-            if profession is not None:
-                profile.profession = profession
-                profile.save(update_fields=["profession"])
+                if profession is not None:
+                    profile.profession = profession
+                    profile_fields_to_update.append("profession")
 
-            old_profile_medias = []
-            
-            if batch_id is not None:
-                old_batch = UploadBatch.objects.prefetch_related("uploads").filter(id=profile.batch_id).first()
+                old_profile_medias = []
                 
-                if old_batch:
-                    old_batch.uploads.all().update(status="UNUSED")
-                    old_batch.status = "UNUSED"
-                    old_batch.save(update_fields=["status"])
-                    logger.info("Marked old media file upload as unused")
+                if batch_id is not None:
+                    old_batch = UploadBatch.objects.prefetch_related("uploads").filter(id=profile.batch_id).first()
 
-                if batch_id == "" and (profile.profile_pic_url or profile.profile_banner_url):
-                    profile.batch_id = None
-                    profile.save(update_fields=["batch_id"])
-                    logger.info("Changed the profile batch_id to none")
+                    if old_batch:
+                        old_batch.uploads.all().update(status="UNUSED")
+                        old_batch.status = "UNUSED"
+                        old_batch.save(update_fields=["status"])
+                        logger.info("Marked old media file upload as unused")
 
-                if batch_id:
-                    profile.batch_id = batch.id
-                    profile.save(update_fields=["batch_id"])
-                    logger.info("Changed the profile batch_id to to the new batch_id")
+                    if batch_id == "" and (profile.profile_pic_url or profile.profile_banner_url):
+                        profile.batch_id = None
+                        profile_fields_to_update.append("batch_id")
+                        logger.info("Changed the profile batch_id to none")
 
-                if profile.profile_pic_public_id: old_profile_medias.append(
-                    {"id": profile.profile_pic_public_id, "resource_type": "image"}
-                    )
+                    if batch_id:
+                        profile.batch_id = batch.id
+                        profile_fields_to_update.append("batch_id")
+                        logger.info("Changed the profile batch_id to to the new batch_id")
 
-                if profile.profile_banner_public_id: old_profile_medias.append(
-                    {"id": profile.profile_banner_public_id, "resource_type": "image"}
-                    )
+                    if profile.profile_pic_public_id: old_profile_medias.append(
+                        {"id": profile.profile_pic_public_id, "resource_type": "image"}
+                        )
 
-                profile.profile_pic_public_id = None
-                profile.profile_banner_public_id = None
+                    if profile.profile_banner_public_id: old_profile_medias.append(
+                        {"id": profile.profile_banner_public_id, "resource_type": "image"}
+                        )
 
-                logger.info("Removed all the old profile media if they existed")
+                    logger.info("Removed all the old profile media if they existed")
 
-                if medias:
-                    self._add_profile_medias(medias, batch, profile)
+                    if medias:
+                        self._add_profile_medias(medias, batch, profile)
 
-            profile.last_updated = datetime.now(timezone.utc)
-            profile.save(update_fields=["last_updated"])
+                profile.last_updated = datetime.now(timezone.utc)
+                profile.save(update_fields=[*profile_fields_to_update, "last_updated"])
 
-            self.result = self.service_response_builder.result(
-                message = "Profile successfully updated",
-                status_code = status.HTTP_200_OK,
-                data = {"profile": ProfileSerializer(profile).data}
+                self.result = self.service_response_builder.result(
+                    message = "Profile successfully updated",
+                    status_code = status.HTTP_200_OK,
+                    data = {"profile": ProfileSerializer(profile).data}
+                )
+
+                if old_profile_medias:
+                    # Send old files to celery worker to be deleted in cloudinary
+                    sorted_old_post_medias = UploadService().sort_old_media_files(old_profile_medias)
+                    delete_media_file_task.delay(public_ids=sorted_old_post_medias["image"], resource_type="image") # type: ignore
+                    delete_media_file_task.delay(public_ids=sorted_old_post_medias["video"], resource_type="video") # type: ignore
+
+                logger.info("Profile successfully updated")
+        
+        except Exception:
+            self.error = self.service_response_builder.internal_server_error(
+                message="Could not edit profile. Please try again"
             )
-
-            if old_profile_medias:
-                # Send old files to celery worker to be deleted in cloudinary
-                sorted_old_post_medias = UploadService().sort_old_media_files(old_profile_medias)
-                delete_media_file_task.delay(public_ids=sorted_old_post_medias["image"], resource_type="image") # type: ignore
-                delete_media_file_task.delay(public_ids=sorted_old_post_medias["video"], resource_type="video") # type: ignore
-
-            logger.info("Profile successfully updated")
-            return self.result, self.error
-    
-        self.error = self.service_response_builder.internal_server_error(
-            message="Could not edit profile. Please try again"
-        )
-        logger.info("Could not edit profile")
+            logger.info("Could not edit profile")
+   
         return self.result, self.error
+        
 
     def view_profile(self, user_id):
         profile = Profile.objects.select_related("user").filter(user_id=user_id).first()
@@ -327,3 +331,35 @@ class ProfileService():
 
     def get_profile_model(self):
         return Profile
+
+
+    def increment_count(self, user_id, field_to_increment, count:int = 1):
+        profile = Profile.objects.filter(user_id=user_id)
+        if not profile:
+            return False
+        
+        try:
+            if field_to_increment == "post":
+                profile.update(post_count=F("post_count") + count)
+            
+            elif field_to_increment == "follower":
+                profile.update(post_count=F("follower_count") + count)
+
+            elif field_to_increment == "following":
+                profile.update(post_count=F("following_count") + count)
+
+            elif field_to_increment == "comment":
+                profile.update(post_count=F("comment_count") + count)
+            
+            elif field_to_increment == "reply":
+                profile.update(post_count=F("reply_count") + count)
+
+            else:
+                raise Exception ("Invalid field. Field to increment should be either one of ('post', 'follower', 'following', reply', 'comment')")
+
+            logger.info(f"User ({user_id}) {field_to_increment} count updated")
+            return True
+        
+        except Exception:
+            logger.error(f"Failed to update user ({user_id}) {field_to_increment} count")
+            return False

@@ -1,4 +1,7 @@
 from rest_framework import serializers
+
+from apps import analytics
+from apps.analytics.models import PostAnalytics
 from .models import Post, PostMedia, PostTag
 from django.contrib.auth import get_user_model
 from apps.user.models import Profile
@@ -34,33 +37,35 @@ class PostTagSerializer(serializers.ModelSerializer):
         fields = ["id", "name", "slug"]
 
 
+class PostAnalyticsSerializer(serializers.ModelSerializer):
+
+    class Meta:
+        model = PostAnalytics
+        fields = ["like_count", "comment_count", "save_count", "share_count", "verified_total_views", "verified_total_clicks"]
+
+
 class PostSerializer(serializers.ModelSerializer):
     medias = PostMediaSerializer(many=True, read_only=True)
     tags = PostTagSerializer(many=True, read_only=True)
     author = PostAuthorSerializer(read_only=True)
+    analytics = PostAnalyticsSerializer(read_only=True)
 
     class Meta:
         model = Post
-        fields = ["id","title", "content", "date_created", "date_edited", "is_edited", "author", "medias", "tags"]
-        read_only_fields = ["id", "title", "content", "date_created", "date_edited", "is_edited", "author"]
+        fields = ["id","title", "content", "date_created", "date_edited", "is_edited", "author", "medias", "tags", "analytics"]
+        read_only_fields = ["id","title", "content", "date_created", "date_edited", "is_edited", "author", "medias", "tags", "analytics"]
 
 
 class TagsSerializer(serializers.Serializer):
-    name = serializers.CharField(max_length=100)
+    name = serializers.CharField(max_length=50)
 
 
 class CreatePostSerializer(serializers.Serializer):
     title = serializers.CharField(max_length=200, required=False, allow_null=True, allow_blank=True, default=None)
     content = serializers.CharField(max_length=3000, required=False, allow_null=True, allow_blank=True, default=None)
     batch_id = serializers.CharField(required=False, allow_null=True, allow_blank=True, default=None)
+    idempotency_key = serializers.CharField(required=True)
     tags = TagsSerializer(many=True, required=False, allow_null=True, default=[])
-
-
-class EditPostSerializer(CreatePostSerializer):
-    # include_upload_batch = serializers.BooleanField(required=True) 
-    # include_tag = serializers.BooleanField(required=True) 
-    pass
-
 
 
 class UserProfileSerializer(serializers.ModelSerializer):

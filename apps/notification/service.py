@@ -198,21 +198,22 @@ class NotificationService():
 
         pipe = r.pipeline()
 
-        # Get actors follower score (This checks if a follower is online)
-        for uid in actor_followers_ids:
-            pipe.zscore("online_users", str(uid))
-        scores = pipe.execute()
+        for i in range(len(actor_followers_ids), 500):
+            # Get actors follower score (This checks if a follower is online)
+            for uid in actor_followers_ids[:500*i]:
+                pipe.zscore("online_users", str(uid))
+            scores = pipe.execute()
 
 
-        pipe = r.pipeline()
-
-        # Publish the message for each of the actor follower online
-        for uid, score in zip(actor_followers_ids, scores):     # type: ignore
-            if score is not None:
-                uid_str = str(uid)
-                if not target_user or (target_user and uid_str != str(target_user.id)):  
-                    pipe.publish(f"user_{uid_str}_notifications", message)
-        pipe.execute()
+            pipe = r.pipeline()
+            
+            # Publish the message for each of the actor follower online
+            for uid, score in zip(actor_followers_ids[:500*i], scores):     # type: ignore
+                if score is not None:
+                    uid_str = str(uid)
+                    if not target_user or (target_user and uid_str != str(target_user.id)):  
+                        pipe.publish(f"user_{uid_str}_notifications", message)
+            pipe.execute()
 
 
 class ActivityService():

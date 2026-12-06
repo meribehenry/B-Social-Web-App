@@ -1,9 +1,10 @@
 from datetime import datetime, timedelta, timezone
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from rest_framework import status
+from apps.analytics.models import PostAnalytics
 from apps.upload.models import UploadBatch
 from core.response import ServiceResponseBuilder
-from .serializer import CreatePostSerializer, EditPostSerializer, PostSerializer, SearchResultSerializer
+from .serializer import CreatePostSerializer, PostSerializer, SearchResultSerializer
 from .models import Post, PostMedia, PostTag
 from apps.upload.service import UploadService
 from apps.upload.tasks import delete_media_file_task
@@ -14,7 +15,7 @@ from .filter import PostFilter
 from django.db.models import Q, Count, Prefetch
 from core.pagination import build_pagination_dict
 from django.contrib.auth import get_user_model
-
+from apps.user.service import ProfileService
 
 
 logger = get_logger(__name__)
@@ -28,30 +29,9 @@ class PostService():
         self.result = {}
 
 
-    def get_post(self, post_id, return_bool=False) -> Post | bool | None:
-        if return_bool:
-            return Post.objects.filter(id=post_id).exists()
-
-        post = Post.objects.filter(id=post_id).first()
-
-        return post
-
-    def get_optimised_post(self, post_id) -> Post | bool | None:
-
-            optimised_post = Post.objects.select_related(
-                "author"
-                ).prefetch_related(
-                    "medias", 
-                    "tags"
-                    ).get(
-                        pk=post_id
-                        )
-    
-            return optimised_post
-
-
     def create_post_medias(self, medias, batch, post, current_user):
         logger.info("Creating post media/medias....")
+
         for media_info in medias:
             upload_session = media_info.pop("upload_session")
             media_info.pop("purpose")
@@ -65,6 +45,18 @@ class PostService():
         batch.updated_at = datetime.now(timezone.utc)
         batch.save(update_fields=["status", "updated_at"])
         logger.info("Post media/medias successfully created")
+
+    def create_and_set_tag(self, tags, post):
+        tag_objects = []
+
+        names = []            
+        for tag_dict in tags:
+            name = tag_dict["name"].strip()
+            names.append(name)
+            tag_objects.append(name)
+        
+        PostTag.objects.bulk_create(tag_objects)
+        post.tags.set(list(PostTag.objects.filter(name__in=names).all()))
 
 
     def post_not_found_result(self):
@@ -85,6 +77,7 @@ class PostService():
         title = validated_data.get("title", "")
         content = validated_data.get("content", "")
         batch_id = validated_data.get("batch_id")
+        idempotency_key = validated_data.get("batch_id")
         tags = validated_data.get("tags")
 
         if not content and not batch_id:
@@ -104,39 +97,39 @@ class PostService():
 
             medias, batch = validate_result["medias"], validate_result["batch"] 
 
-        with transaction.atomic():
-            post = Post.objects.create(
-                title=title,
-                content=content,
-                author=current_user,
-                )
-            
-            if tags:
-                tag_objects = []
+        try:
 
-                logger.info("Creating post tag/tags....")
-                for tag_dict in tags:
-                    tag_object, _ = PostTag.objects.get_or_create(name=tag_dict["name"].strip())
-                    tag_objects.append(tag_object)
+            with transaction.atomic():
+                post = Post.objects.create(
+                    idempotency_key=idempotency_key,
+                    title=title,
+                    content=content,
+                    author=current_user,
+                    )
+                
+                if tags:
+                    logger.info("Creating post tag/tags....")
+                    self.create_and_set_tag(tags, post)
+                    logger.info("Post tag/tags created")
 
-                post.tags.set(tag_objects)
-                logger.info("Post tag/tags created")
+                if batch_id:
+                    post.batch_id=batch.id
+                    post.save(update_fields=["batch_id"])
 
-            if batch_id:
-                post.batch_id=batch.id
-                post.save(update_fields=["batch_id"])
+                if medias:
+                    self.create_post_medias(medias, batch, post, current_user)
 
-            if medias:
-                self.create_post_medias(medias, batch, post, current_user)
+                PostAnalytics.objects.create(post=post)
 
-            optimised_post = Post.objects.select_related(
-                "author"
-                ).prefetch_related(
-                    "medias", 
-                    "tags"
-                    ).get(
-                        pk=post.id
-                        )
+                optimised_post = Post.objects.select_related(
+                    "author",
+                    "analytics"
+                    ).prefetch_related(
+                        "medias", 
+                        "tags"
+                        ).get(
+                            pk=post.id
+                            )
 
             self.result = self.service_response_builder.result(
                 message = "Post successfully created",
@@ -144,6 +137,7 @@ class PostService():
                 data = {"post": PostSerializer(optimised_post).data}
             )
 
+            ProfileService().increment_count(current_user.id, "post", count=1)
             from apps.notification.tasks import create_activity_task, notify_online_users_task
 
             create_activity_task.delay(str(current_user.id), activity_type="post", post_id=str(optimised_post.id))
@@ -152,11 +146,32 @@ class PostService():
             logger.info("Post successfully created")
             return self.result, self.error
 
-        self.error = self.service_response_builder.internal_server_error(
+
+        except IntegrityError as exc:
+            post = Post.objects.select_related(
+                    "author",
+                    "analytics"
+                    ).prefetch_related(
+                        "medias", 
+                        "tags"
+                        ).filter(idempotency_key, author=current_user).first()
+            if not post:
+                raise exc
+            
+            self.result = self.service_response_builder.result(
+                message = "Post successfully created",
+                status_code = status.HTTP_201_CREATED,
+                data = {"post": PostSerializer(post).data}
+            )    
+
+        except Exception:
+            self.error = self.service_response_builder.internal_server_error(
             message="Could not create post. Please try again"
-        )
-        logger.info("Could not create post")
+            )
+            logger.info("Could not create post")
+        
         return self.result, self.error
+
 
 
     def edit_post(self, post_id, data, current_user):
@@ -181,7 +196,7 @@ class PostService():
             logger.info("Cannot edit post after 48 hours")
             return self.result, self.error
         
-        serializer = EditPostSerializer(data=data)
+        serializer = CreatePostSerializer(data=data)
         serializer.is_valid(raise_exception=True)
         validated_data = serializer.data
 
@@ -208,88 +223,84 @@ class PostService():
         medias = []
         batch = ""
 
-        if batch_id:
-            validate_result = UploadService().validate_upload(batch_id)
-            if isinstance(validate_result, tuple):
-                return validate_result
+        try:
+            if batch_id:
+                validate_result = UploadService().validate_upload(batch_id)
+                if isinstance(validate_result, tuple):
+                    return validate_result
 
-            medias, batch = validate_result["medias"], validate_result["batch"] 
+                medias, batch = validate_result["medias"], validate_result["batch"] 
+            
+            with transaction.atomic():
+                post_updated_fields = []
+                if title is not None: 
+                    post.title = title
+                    post_updated_fields.append("title")
+                    logger.info("Title updated")
 
-        with transaction.atomic():
+                if content is not None: 
+                    post.content = content
+                    post_updated_fields.append("content")
+                    logger.info("Content updated")
 
-            if title is not None: 
-                post.title = title
-                post.save(update_fields=["title"])
-                logger.info("Title updated")
+                if tags is not None:
+                    post.tags.all().delete()
+                    self.create_and_set_tag(tags, post)
+                    logger.info("Tags updated")
 
-            if content is not None: 
-                post.content = content
-                post.save(update_fields=["content"])
-                logger.info("Content updated")
+                old_post_medias = []
 
-            if tags is not None:
-                post.tags.all().delete()
-                tag_objects = []
+                if batch_id is not None:
+                    old_batch = UploadBatch.objects.prefetch_related("uploads").filter(id=post.batch_id).first()
+                    
+                    if old_batch:
+                        old_batch.uploads.all().update(status="UNUSED")
+                        old_batch.status = "UNUSED"
+                        old_batch.save(update_fields=["status"])
+                        logger.info("Marked old media file upload as unused")
 
-                logger.info("Updating tags")
-                for tag_dict in tags:
-                    tag_object, _ = PostTag.objects.get_or_create(name=tag_dict["name"].strip())
-                    tag_objects.append(tag_object)
+                    if batch_id == "" and post.medias.exists():
+                        post.batch_id = None
+                        post_updated_fields.append("batch_id")
+                        logger.info("Changed the post batch_id to none")
 
-                post.tags.set(tag_objects)
-                logger.info("Tags updated")
+                    if batch_id:
+                        post.batch_id = batch.id
+                        post_updated_fields.append("batch_id")
+                        logger.info("Changed the post batch_id to to the new batch_id")
 
-            old_post_medias = []
+                    old_post_medias = post.medias.all().values("public_id", "resource_type")
+                    post.medias.all().delete()
+                    logger.info("Deleted all the old post media if they existed")
 
-            if batch_id is not None:
-                old_batch = UploadBatch.objects.prefetch_related("uploads").filter(id=post.batch_id).first()
-                
-                if old_batch:
-                    old_batch.uploads.all().update(status="UNUSED")
-                    old_batch.status = "UNUSED"
-                    old_batch.save(update_fields=["status"])
-                    logger.info("Marked old media file upload as unused")
+                    if medias:
+                        self.create_post_medias(medias, batch, post, current_user)
 
-                if batch_id == "" and post.medias.exists():
-                    post.batch_id = None
-                    post.save(update_fields=["batch_id"])
-                    logger.info("Changed the post batch_id to none")
+                post.is_edited = True
+                post.date_edited = datetime.now(timezone.utc)
+                post.save(update_fields=[*post_updated_fields,"is_edited", "date_edited"])
 
-                if batch_id:
-                    post.batch_id = batch.id
-                    post.save(update_fields=["batch_id"])
-                    logger.info("Changed the post batch_id to to the new batch_id")
+                self.result = self.service_response_builder.result(
+                    message = "Post successfully updated",
+                    status_code = status.HTTP_200_OK,
+                    data = {"post": PostSerializer(post).data}
+                )
 
-                old_post_medias = post.medias.all().values("public_id", "resource_type")
-                post.medias.all().delete()
-                logger.info("Deleted all the old post media if they existed")
+                if old_post_medias:
+                    # Send old files to celery worker to be deleted in cloudinary
+                    sorted_old_post_medias = UploadService().sort_old_media_files(old_post_medias)
+                    delete_media_file_task.delay(public_ids=sorted_old_post_medias["image"], resource_type="image") # type: ignore
+                    delete_media_file_task.delay(public_ids=sorted_old_post_medias["video"], resource_type="video") # type: ignore
 
-                if medias:
-                    self.create_post_medias(medias, batch, post, current_user)
+                logger.info("Post successfully updated")
 
-            post.is_edited = True
-            post.date_edited = datetime.now(timezone.utc)
-            post.save(update_fields=["is_edited", "date_edited"])
+        except Exception:
 
-            self.result = self.service_response_builder.result(
-                message = "Post successfully updated",
-                status_code = status.HTTP_200_OK,
-                data = {"post": PostSerializer(post).data}
+            self.error = self.service_response_builder.internal_server_error(
+                message="Could not edit post. Please try again"
             )
-
-            if old_post_medias:
-                # Send old files to celery worker to be deleted in cloudinary
-                sorted_old_post_medias = UploadService().sort_old_media_files(old_post_medias)
-                delete_media_file_task.delay(public_ids=sorted_old_post_medias["image"], resource_type="image") # type: ignore
-                delete_media_file_task.delay(public_ids=sorted_old_post_medias["video"], resource_type="video") # type: ignore
-
-            logger.info("Post successfully updated")
-            return self.result, self.error
-
-        self.error = self.service_response_builder.internal_server_error(
-            message="Could not edit post. Please try again"
-        )
-        logger.info("Could not edit post")
+            logger.info("Could not edit post")
+        
         return self.result, self.error
 
 
@@ -308,12 +319,18 @@ class PostService():
             return self.result, self.error
 
         old_post_medias = []
-        if post.medias.all(): # type: ignore
-            old_post_medias = post.medias.all().values("id", "resoucre_type") # type: ignore
-            post.medias.delete() # type: ignore 
-            logger.info("Deleted all the post media")
 
-        post.delete()
+        try:
+            with transaction.atomic():
+                if post.medias.all(): # type: ignore
+                    old_post_medias = post.medias.all().values("id", "resoucre_type") # type: ignore
+                    post.medias.delete() # type: ignore 
+                    logger.info("Deleted all the post media")
+
+                post.delete()
+
+        except Exception as exc:
+            return self.result, self.service_response_builder.internal_server_error()
 
         self.result = self.service_response_builder.result(
             message = "Post successfully deleted",
@@ -349,7 +366,7 @@ class PostService():
                 Q(posts__content__icontains=search_term) |
                 Q(posts__tags__name__icontains=search_term)
             ).distinct().prefetch_related(
-                Prefetch("posts", queryset=Post.objects.defer("batch_id").prefetch_related("tags").order_by("-date_created"), to_attr="user_posts")
+                Prefetch("posts", queryset=Post.objects.defer("batch_id").prefetch_related("tags" "medias").order_by("-date_created"), to_attr="user_posts")
                 ).select_related("profile")
 
         else:

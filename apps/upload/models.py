@@ -11,6 +11,7 @@ class UploadBatch(BaseModel):
         UNUSED = "UNUSED", "Unused"
         EXPIRED = "EXPIRED", "Expired"
 
+    idempotency_key = models.UUIDField(unique=True)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="upload_batches")
     status = models.CharField(max_length=20, choices=Status.choices,default=Status.UPLOADING)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -27,14 +28,27 @@ class UploadSession(BaseModel):
 
     batch = models.ForeignKey(UploadBatch, on_delete=models.CASCADE, related_name="uploads")
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+
+    # File Details
     resource_type = models.CharField(max_length=20)
-    public_id = models.CharField(max_length=500, unique=True)
+    public_id = models.CharField(max_length=80, unique=True)
+    upload_id = models.CharField(max_length=36, unique=True)
     secure_url = models.URLField(null=True,blank=True)
     purpose = models.CharField(max_length=20)
     format = models.CharField(max_length=10)
     bytes = models.IntegerField()
     asset_folder = models.CharField(max_length=200)
+    upload_preset = models.CharField()
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.UPLOADING)
+
+    # Date
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(null=True)
+
+    # Signature Details
+    timestamp = models.BigIntegerField()
+    signature = models.CharField(max_length=50)
+    expire_at = models.BigIntegerField()
+
+
 

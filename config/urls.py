@@ -20,6 +20,7 @@ from django.urls import include, path
 from apps.follow import views as follow_view
 from apps.reaction import views as reaction_view
 from apps.analytics import views as analytics_view
+from apps.saved import views as saved_view
 
 
 
@@ -41,7 +42,11 @@ urlpatterns = [
     path(settings.BASE_URL + 'posts/<uuid:pk>/analytics', analytics_view.PostAnalyticsView.as_view(), name="get-post-analytics"),
     path(settings.BASE_URL + 'comments/<uuid:pk>/analytics', analytics_view.CommentAnalyticsView.as_view(), name="get-comment-analytics"),
     path(settings.BASE_URL + 'admin/site/analytics', analytics_view.SiteTrafficAnalyticsView.as_view(), name="get-site-analytics"),
-
+    path(settings.BASE_URL + 'admin/site/analytics', analytics_view.SiteTrafficAnalyticsView.as_view(), name="get-site-analytics"),
+    path(settings.BASE_URL + 'saved/', include("apps.saved.urls")),
+    path(settings.BASE_URL + 'posts/<uuid:pk>/save', saved_view.SaveDeletePostView.as_view(), name="save-delete-post"),
+    path(settings.BASE_URL + 'posts/<uuid:pk>/share', analytics_view.CountPostShareView.as_view(), name="count-post-share"),
+    path(settings.BASE_URL + 'comments/<uuid:pk>/share', analytics_view.CountCommentShareView.as_view(), name="count-comment-share"),
 ]
 
 

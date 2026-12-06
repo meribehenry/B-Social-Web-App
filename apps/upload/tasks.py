@@ -26,8 +26,8 @@ def delete_media_file_task(self, public_id: str|None = None, public_ids: list = 
     """
     logger.info(f"Deleting file {public_id} in the background....")
 
-    if resource_type and resource_type not in ["image", "raw", "video"]:
-        raise ValueError("Resource type must either be (image), (video) or (raw)")
+    if resource_type and resource_type not in {"image",  "video"}:
+        raise ValueError("Resource type must either be (image), (video))")
 
     try:
         if public_ids:
@@ -53,6 +53,7 @@ def delete_media_file_task(self, public_id: str|None = None, public_ids: list = 
 
 
         elif public_id:
+            
             result = cloudinary.uploader.destroy(public_id, invalidate=True)
         
             if result["result"] == "ok":
@@ -82,37 +83,59 @@ def delete_media_file_task(self, public_id: str|None = None, public_ids: list = 
 )
 def mark_upload_expired(self, *args, **kwargs):
     logger.info("Marking Uploads expired....")
+
     try:
-        time_passed = datetime.now(timezone.utc) - timedelta(minutes=0.5)
+        time_passed = datetime.now(timezone.utc) - timedelta(minutes=60)
 
-        expired_upload_queryset = UploadSession.objects.filter(status__in=["UPLOADING", "UPLOADED"], created_at__lt=time_passed)
+        expired_uploading_queryset = UploadBatch.objects.select_related("uploads").filter(status="UPLOADING", created_at__lt=time_passed).all()
+        expired_uploaded_queryset = UploadBatch.objects.select_related("uploads").filter(status="UPLOADED", updated_at__lt=time_passed).all()
 
-        batches = UploadBatch.objects.prefetch_related(
-            Prefetch("uploads", queryset=expired_upload_queryset , to_attr="expired_uploads")
-            ).filter(
-                    uploads__in=expired_upload_queryset 
-                ).distinct()
+        upload_session_to_update = []
+        batch_to_update = []
+        orphan_uploads = {"image": [], "video": []}
+     
 
-        if batches.exists():
-            with transaction.atomic():
-                orphan_uploads = {"image": [], "video": []}
+        if expired_uploaded_queryset.exists():
 
-                for batch in batches:
-                    for upload in batch.expired_uploads: # type: ignore
+            for batch in expired_uploaded_queryset:
+                for upload in batch.expired_uploads: # type: ignore
 
-                        if upload.status == "UPLOADED":
-                            orphan_uploads[upload.resource_type].append(upload.public_id)
-                            
-                        upload.status = "EXPIRED"
-                        upload.updated_at = datetime.now(timezone.utc)
-                        upload.save(update_fields=["status", "updated_at"])
+                    orphan_uploads[upload.resource_type].append(upload.public_id)
+                        
+                    upload.status = "EXPIRED"
+                    upload.updated_at = datetime.now(timezone.utc)
 
-                    batch.status = "EXPIRED"
-                    batch.updated_at = datetime.now(timezone.utc)
-                    batch.save(update_fields=["status", "updated_at"])
+                    upload_session_to_update.append(upload)
 
-                delete_media_file_task.delay(public_ids=orphan_uploads["image"], resource_type="image") # type: ignore
-                delete_media_file_task.delay(public_ids=orphan_uploads["video"], resource_type="video") # type: ignore
+                batch.status = "EXPIRED"
+                batch.updated_at = datetime.now(timezone.utc)
+                batch_to_update.append(batch)
+
+
+        if expired_uploading_queryset.exists():
+            orphan_uploads = {"image": [], "video": []}
+
+            for batch in expired_uploading_queryset:
+                for upload in batch.expired_uploads: # type: ignore
+
+                    if upload.status == "UPLOADED":
+                        orphan_uploads[upload.resource_type].append(upload.public_id)
+                        
+                    upload.status = "EXPIRED"
+                    upload.updated_at = datetime.now(timezone.utc)
+
+                    upload_session_to_update.append(upload)
+
+                batch.status = "EXPIRED"
+                batch.updated_at = datetime.now(timezone.utc)
+                batch_to_update.append(batch)
+
+        with transaction.atomic():
+            UploadSession.objects.bulk_update(upload_session_to_update, ["status", "updated_at"])
+            UploadBatch.objects.bulk_update(batch_to_update, ["status", "updated_at"])
+
+        delete_media_file_task.delay(public_ids=orphan_uploads["image"], resource_type="image") # type: ignore
+        delete_media_file_task.delay(public_ids=orphan_uploads["video"], resource_type="video") # type: ignore
 
     except Exception as exc:
             retries_left = self.max_retries - self.request.retries  

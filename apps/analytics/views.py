@@ -1,8 +1,12 @@
+from rest_framework import status
 from rest_framework.views import APIView
 from apps.analytics.services.ingestion_service import IngestionService
 from apps.analytics.services.retrieval_service import RetrieveAnalyticsService
 from apps.analytics.services.traffic_service import SiteTrafficService
 from core.response import APIErrorResponseHandler, APISuccessResponseHandler
+from .tasks import increment_metrics_task
+import uuid
+
 
 
 api_success_response_handler, api_error_response_handler = APISuccessResponseHandler(), APIErrorResponseHandler()
@@ -103,4 +107,28 @@ class SiteTrafficAnalyticsView(APIView):
             message=result.get("message"),
             data=result.get("data"),
             status_code=result.get("status_code"),
+        )
+
+
+class CountPostShareView(APIView):
+
+    def post(self, request, *args, **kwargs):
+        post_id = kwargs.get("pk")
+        
+        increment_metrics_task(str(post_id), "post", "share", str(uuid.uuid4()), 1)
+
+        return api_success_response_handler.success(
+            status_code=status.HTTP_202_ACCEPTED
+        )
+
+
+class CountCommentShareView(APIView):
+
+    def post(self, request, *args, **kwargs):
+        comment_id = kwargs.get("pk")
+        
+        increment_metrics_task(str(comment_id), "comment", "share", str(uuid.uuid4()), 1)
+
+        return api_success_response_handler.success(
+            status_code=status.HTTP_202_ACCEPTED
         )

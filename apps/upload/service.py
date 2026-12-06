@@ -3,7 +3,7 @@ from core.response import ServiceResponseBuilder
 from datetime import datetime, timezone
 from time import time
 import cloudinary.exceptions
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from rest_framework import status
 from .models import UploadBatch, UploadSession
 from core.cloudinary_service import CloudinaryService
@@ -11,9 +11,12 @@ from django.conf import settings
 from apps.upload.serializer import MediaUploadSerializer
 from core.logger.logger_client import get_logger
 import cloudinary.api 
+import cloudinary
 import hashlib
 import hmac
 import json
+import uuid
+
 
 
 cloudinary_service = CloudinaryService()
@@ -34,8 +37,10 @@ class UploadService():
         """
         logger.info(f"Getting upload preset for a media file...")
         upload_preset = ""
-        if file_info["purpose"] == "post": upload_preset = "b_social_posts"
 
+        if file_info["purpose"] == "post":  
+            upload_preset = f"b_social_posts_{file_info["resource_type"]}
+                
         elif file_info["purpose"] == "profile_pic": upload_preset = "b_social_profile_pic"
 
         elif file_info["purpose"] == "profile_banner": upload_preset = "b_social_profile_banner"
@@ -49,16 +54,21 @@ class UploadService():
         The folder to save the file
         """
         logger.info(f"Getting assset for file....")
+
         folder = f"uploads/{user_id}"
-        if file_info["purpose"] == "post": folder = folder + "/post"
 
-        elif file_info["purpose"] == "profile_pic": folder = folder + "/profile_pic"
+        if file_info["purpose"] == "post": 
+            folder = folder + f"/posts/{file_info['resource_type']}s"
 
-        elif file_info["purpose"] == "profile_banner": folder = folder + "/profile_banner"
+        elif file_info["purpose"] == "profile_pic": 
+            folder = folder + "/profile_pic"
+
+        elif file_info["purpose"] == "profile_banner": 
+            folder = folder + "/profile_banner"
 
 
         logger.info(f"Asset folder for media file obtained")
-        return folder + f"/{file_info["resource_type"]}"
+        return folder
 
     def get_resource_type(self, file_info):
         """
@@ -73,6 +83,31 @@ class UploadService():
         elif file_info["extension"] in video:
             return "video"
 
+
+    def create_upload_data(self, upload:UploadSession, user) -> dict:
+        public_id = f"user_{user.id}_{upload.upload_id}"
+
+        return {
+                "upload_id": upload.upload_id,
+                "asset_folder": upload.asset_folder,
+                "use_asset_folder_as_public_id_prefix": False,
+                "public_id": public_id,
+                "resource_type":upload.resource_type,
+                "timestamp": upload.timestamp,
+                "signature": upload.signature,
+                "api_key": settings.CLOUDINARY_API_KEY,
+                "cloud_name": settings.CLOUDINARY_CLOUD_NAME,
+                "upload_preset": upload.upload_preset
+            }
+
+    def validate_file_size(self, purpose, size):
+        if purpose == "post" and size > 104857600:
+            return "Size cannot be more than 100MB"
+
+        if purpose in {"profile_pic", "profile_banner"} and size > 20971520:
+            return "Size cannot be more than 20MB"
+
+        return True
 
     def validate_files_info(self, files_info: list, user_id: str, pass_other_validation=False, pass_len_validation=True) -> tuple:
         """
@@ -132,12 +167,14 @@ class UploadService():
 
 
     def start_upload(self, data, user) -> tuple:
-        """This handles the signature creation """
+        """ This handles the signature creation """
+
         logger.info("Starting upload....")
         serializer = MediaUploadSerializer(data=data)
         serializer.is_valid(raise_exception=True)
 
         files_info: list = serializer.data.get("files_info")
+        idempotency_key = serializer.data.get("idempotency_key")
 
         if not files_info:
             logger.info("No media file info found")
@@ -145,90 +182,98 @@ class UploadService():
                 message="Invalid request. Please enter atleast one media file"
             )
 
-        files_info_result = self.validate_files_info(files_info, user.id)
+        try:
+            files_info_result = self.validate_files_info(files_info, user.id)
 
-        if files_info_result[0] is False:
-            logger.info("Validation failed")
-            return self.result, self.service_response_builder.bad_request_error(
-                message=files_info_result[1]
+            if files_info_result[0] is False:
+                logger.info("Validation failed")
+                return self.result, self.service_response_builder.bad_request_error(
+                    message=files_info_result[1]
+                )
+
+            files_info = files_info_result[1]
+
+            uploads = []
+
+            logger.info("Creating signatures")
+            with transaction.atomic():
+                batch = UploadBatch.objects.create(user=user)
+
+                sessions = []
+                for file_info in files_info:
+
+                    timestamp = int(time())
+                    expire_at = timestamp + 3600
+                    upload_id = uuid.uuid4().hex
+                    public_id = f"user_{user.id}_{str(upload_id)}"
+
+                    params = {
+                        "timestamp": timestamp,
+                        "asset_folder": file_info.get("asset_folder"),
+                        "use_asset_folder_as_public_id_prefix": False,
+                        "public_id":  public_id,
+                        "resource_type": file_info.get("resource_type"),
+                        "upload_preset": file_info.get("upload_preset"),
+                    }
+
+                    signature = cloudinary_service.create_signature(params)
+
+                    upload = UploadSession(
+                        batch=batch,
+                        user=user,
+                        resource_type=file_info.get("resource_type"),
+                        public_id=public_id,
+                        purpose=file_info.get("purpose"),
+                        bytes=file_info.get("size"),
+                        format=file_info.get("extension"),
+                        asset_folder=file_info.get("asset_folder"),
+                        upload_preset=file_info.get("upload_preset"),
+                        timestamp=timestamp,
+                        expire_at=expire_at,
+                        signature=signature,
+                    )
+                    sessions.append(upload)
+
+                UploadSession.objects.bulk_create(sessions)
+
+
+            self.result = self.service_response_builder.result(
+                message="Signatures created. You can proceed to uploading the media files",
+                data = {"uploads": uploads, "batch_id":batch.id},
+                status_code = status.HTTP_201_CREATED
+            )
+            logger.info("Signatures created successfully")
+
+
+        except IntegrityError as exc:
+            uploads = []
+            batch = UploadBatch.objects.prefetch_related("uploads").filter(idempotency_key=idempotency_key, user=user).first()
+
+            if not batch:
+                raise exc
+
+            for upload in batch.uploads.all():
+                uploads.append(self.create_upload_data(upload, user))
+
+            self.result = self.service_response_builder.result(
+                message="Signatures already created. You can proceed to uploading the media files",
+                data = {"uploads": uploads, "batch_id":batch.id},
+                status_code = status.HTTP_200_OK
             )
 
-        files_info = files_info_result[1]
-
-        batch = UploadBatch.objects.create(user=user)
-
-        uploads = []
-
-        logger.info("Creating signatures")
-        for file_info in files_info:
-            upload = UploadSession.objects.create(
-                batch=batch,
-                user=user,
-                resource_type=file_info.get("resource_type"),
-                public_id="temporary",
-                purpose=file_info.get("purpose"),
-                bytes=file_info.get("size"),
-                format=file_info.get("extension"),
-                asset_folder=file_info.get("asset_folder")
+        except Exception:
+            self.error = self.service_response_builder.internal_server_error(
+                "Could not start an upload. Please try again"
             )
-
-            public_id = f"users/{user.id}/uploads/{batch.id}/{upload.id}"
-
-            upload.public_id = public_id
-            upload.save(update_fields=["public_id"])
-
-            timestamp = int(time())
-
-            params = {
-                "timestamp": timestamp,
-                "asset_folder": file_info.get("asset_folder"),
-                "use_asset_folder_as_public_id_prefix": True,
-                "public_id":  public_id,
-                "resource_type": upload.resource_type,
-                "expire_at": int(time()) + 3600,
-                "format": file_info.get("extension"),
-                "bytes": file_info.get("size")
-            }
-
-            upload_preset = file_info.get("upload_preset")
-
-            if upload_preset: params["upload_preset"] = upload_preset
-
-            signature = cloudinary_service.create_signature(params)
-
-            upload_data = {
-                "upload_id": str(upload.id),
-                "asset_folder": params.get("asset_folder"),
-                "expire_at": params.get("expire_at"),
-                "use_asset_folder_as_public_id_prefix": params.get("use_asset_folder_as_public_id_prefix"),
-                "public_id": public_id,
-                "resource_type":upload.resource_type,
-                "timestamp": timestamp,
-                "signature": signature,
-                "api_key": settings.CLOUDINARY_API_KEY,
-                "cloud_name": settings.CLOUDINARY_CLOUD_NAME,
-                "format": params["format"],
-                "bytes": params["bytes"]
-            }
-
-            if upload_preset: upload_data["upload_preset"] = upload_preset
-
-            uploads.append(upload_data)
-
-
-        self.result = self.service_response_builder.result(
-            message="Signatures created. You can proceed to uploading the media files",
-            data = {"uploads": uploads, "batch_id":batch.id},
-            status_code = status.HTTP_201_CREATED
-        )
-        logger.info("Signatures created successfully")
 
         return self.result, self.error
 
+
     def check_upload_batch(self, batch_id):
-        """This checks if the upload batch exists in the database"""
+        """ This checks if the upload batch exists in the database """
+
         logger.info("Checking the upload batch")
-        batch = UploadBatch.objects.prefetch_related("uploads",).filter(id=batch_id).first()
+        batch = UploadBatch.objects.prefetch_related("uploads").filter(id=batch_id).first()
 
         if not batch:
             logger.info("Check failed")
@@ -253,59 +298,53 @@ class UploadService():
 
     def validate_and_update_upload_session(self, batch, not_allowed_purpose, service_purpose:str):
         """
-        Batch must be loaded with prefetch\n
+        Batch must be loaded with medias prefetch\n
         This validates that every file the frontend uploaded is correctly done
         """
         logger.info("Validating batch upload sessions")
 
-        medias = []
-        with transaction.atomic():
-            for upload_session in batch.uploads.all():
-                if upload_session.status == "UPLOADING":
-                    try:
-                        result = cloudinary.api.resource(upload_session.public_id, resource_type=upload_session.resource_type)
+        medias_to_update = []
+        for upload_session in batch.uploads.all():
+            if upload_session.status == "UPLOADING":
+                try:
+                    result = cloudinary.api.resource(upload_session.public_id, resource_type=upload_session.resource_type)
 
-                    except cloudinary.exceptions.NotFound:
-                        logger.info("Media file not found")
-                        return None, {"message": f"File of public_id {upload_session.public_id} not found in storage", "status_code":status.HTTP_404_NOT_FOUND, "error": "Not found"}
-                    
-                    except Exception:
-                        logger.error("An error occured")
-                        return None, {"message": "An error occured", "status_code":status.HTTP_500_INTERNAL_SERVER_ERROR, "error": "Internal server error"}
-
-                    if upload_session.purpose in not_allowed_purpose:
-                        return None, {"message": f"Cannot use file meant for {upload_session.purpose} for this action ({service_purpose})", "status_code":status.HTTP_400_BAD_REQUEST, "error": "Bad request error"}
-                    
-                    upload_session.secure_url = result.get("secure_url")
-                    upload_session.status = "UPLOADED"
-                    upload_session.updated_at = datetime.now(timezone.utc)
-                    upload_session.save(update_fields=["secure_url", "status", "updated_at"])
-                    logger.info(f"Upload session with an upload id {upload_session.id} marked as uploaded")
-
-                if upload_session.purpose in not_allowed_purpose: # This prevent the wrong batch from been used for a particular purpose
-                    return None, {"message": f"Cannot use file meant for {upload_session.purpose} for this action ({service_purpose})", "status_code":status.HTTP_400_BAD_REQUEST, "error": "Bad request error"}
-                                    
-                medias.append(
-                    {
-                        "public_id": upload_session.public_id,
-                        "resource_type": upload_session.resource_type,
-                        "secure_url": upload_session.secure_url,
-                        "upload_session": upload_session,
-                        "format": upload_session.format,
-                        "asset_folder": upload_session.asset_folder,
-                        "size": upload_session.bytes,
-                        "upload_session_id": upload_session.id,
-                        "upload_session": upload_session,
-                        "purpose": upload_session.purpose,
-                    }
-                )
+                except cloudinary.exceptions.NotFound:
+                    logger.info("Media file not found")
+                    return None, {"message": f"File of public_id {upload_session.public_id} not found in storage", "status_code":status.HTTP_404_NOT_FOUND, "error": "Not found"}
                 
-            batch.status = "UPLOADED"
-            batch.updated_at = datetime.now(timezone.utc)
-            batch.save(update_fields=["status", "updated_at"])
-            logger.info(f"Validation completed, upload batch with an id {batch.id} marked as uploaded")
+                except Exception:
+                    logger.error("An error occured")
+                    return None, {"message": "An error occured", "status_code":status.HTTP_500_INTERNAL_SERVER_ERROR, "error": "Internal server error"}
 
-            return True, medias
+                if upload_session.purpose in not_allowed_purpose:
+                    return None, {"message": f"Cannot use file meant for {upload_session.purpose} for this action ({service_purpose})", "status_code":status.HTTP_400_BAD_REQUEST, "error": "Bad request error"}
+
+                size_result = self.validate_file_size(upload_session.purpose, result.get("bytes"))
+
+                if isinstance(size_result, str):
+                    return None, {"message": f"{size_result}", "status_code":status.HTTP_422_UNPROCESSABLE_ENTITY, "error": "Validation error"}
+
+                upload_session.secure_url = result.get("secure_url")
+                upload_session.status = "UPLOADED"
+                upload_session.updated_at = datetime.now(timezone.utc)
+                upload_session.format = result.get("format")
+                upload_session.bytes = result.get("bytes")
+                
+            medias_to_update.append(
+                upload_session
+            )
+
+            with transaction.atomic():
+                batch.status = "UPLOADED"
+                batch.updated_at = datetime.now(timezone.utc)
+
+                UploadSession.objects.bulk_update(medias_to_update, ["status", "secure_url", "updated_at", "format", " bytes"])
+                batch.save(update_fields=["status", "updated_at"])
+                
+                logger.info(f"Validation completed, upload batch with an id {batch.id} marked as uploaded")
+
+            return True, medias_to_update
 
 
     def validate_webhook_result(self, headers: Mapping["str", "str"], raw_body):
@@ -319,56 +358,50 @@ class UploadService():
                 message="Signature is missing"
             )
 
-        # 2. Anti-replay: reject if older than 5 mins
-        try:
-            if abs(int(datetime.now(timezone.utc).timestamp()) - int(timestamp)) > 300:
-                return self.result, self.service_response_builder.bad_request_error(
-                    message="Timestamp too old"
-                )
-        except:
-            return self.result, self.service_response_builder.bad_request_error(
-                message="Invalid timestamp"
-            )
-
-        # 3. Compute expected signature
-        payload_to_sign = raw_body + timestamp.encode("utf-8") + settings.CLOUDINARY_API_SECRET.encode("utf-8")
-        expected_signature = hashlib.sha1(payload_to_sign).hexdigest()
-    
-        # Some accounts use SHA256 now, if SHA1 fails try this:
-        # expected_signature = hashlib.sha256(payload_to_sign).hexdigest()
-
-        # 4. Secure compare
-        if not hmac.compare_digest(expected_signature, signature):
+        if not cloudinary.utils.verify_notification_signature(raw_body, timestamp, signature, valid_for=1800):     
             return self.result, self.service_response_builder.forbidden_error(
                 message="Invalid signature"
             )
 
         # Parse the raw_body
         result = json.loads(raw_body)
- 
-        upload_session = UploadSession.objects.select_related("batch").filter(id=result.get("upload_id")).first()
 
-        if upload_session and upload_session.status == "UPLOADING":
-            with transaction.atomic():
+        try:
+            upload_session = UploadSession.objects.select_related("batch").filter(upload_id=result.get("upload_id")).first()
+
+            if upload_session and upload_session.status == "UPLOADING":
+                
+                if isinstance(self.validate_file_size(upload_session.purpose, result.get("bytes")), str):
+                    return self.service_response_builder.result(status_code = status.HTTP_200_OK), self.error
+
                 upload_session.status = "UPLOADED"
                 upload_session.secure_url = result.get("secure_url")
                 upload_session.updated_at = datetime.now(timezone.utc)
-                upload_session.save(update_fields=["secure_url", "status", "updated_at"])
-                logger.info(f"Upload session with an upload id {upload_session.id} marked as uploaded")
 
                 batch = upload_session.batch
                 batch_contain_uploading_session = batch.uploads.filter(status="UPLOADING").exists()
 
-                if not batch_contain_uploading_session:
-                    batch.status = "UPLOADED"
-                    batch.updated_at = datetime.now(timezone.utc)
-                    batch.save(update_fields=["status", "updated_at"])
-                    logger.info(f"Upload batch with an id {batch.id} marked as uploaded")
 
-        self.result = self.service_response_builder.result(
-            status_code = status.HTTP_200_OK
-        )
-        logger.info("Validation completed")
+                with transaction.atomic():
+                    upload_session.save(update_fields=["secure_url", "status", "updated_at"])
+                    logger.info(f"Upload session with an upload id {upload_session.id} marked as uploaded")
+
+                    if not batch_contain_uploading_session:
+                        batch.status = "UPLOADED"
+                        batch.updated_at = datetime.now(timezone.utc)
+                        batch.save(update_fields=["status", "updated_at"])
+                        logger.info(f"Upload batch with an id {batch.id} marked as uploaded")
+
+            self.result = self.service_response_builder.result(
+                status_code = status.HTTP_200_OK
+            )
+            logger.info("Validation completed")
+        
+        except Exception:
+            self.result = self.service_response_builder.internal_server_error(
+                "An error occured"
+            )
+        
         return self.result, self.error
     
 

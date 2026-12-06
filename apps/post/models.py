@@ -24,10 +24,11 @@ class PostTag(BaseModel):
 
 
 class Post(BaseModel):
+    idempotency_key = models.UUIDField(unique=True)
     title = models.TextField(max_length=200, blank=True, null=True)
     content = models.TextField(max_length=3000, blank=True, null=True)
     date_created = models.DateTimeField(default=timezone.now, editable=False)
-    date_edited = models.DateTimeField(null=True)
+    date_edited = models.DateTimeField(null=True, blank=True)
     is_edited = models.BooleanField(default=False)
     author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="posts")
     tags = models.ManyToManyField("PostTag", related_name="posts", blank=True)

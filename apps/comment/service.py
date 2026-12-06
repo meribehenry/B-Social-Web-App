@@ -1,3 +1,5 @@
+from django.db import IntegrityError, transaction
+from apps.analytics.models import CommentAnalytics
 from apps.comment.pagination import CommentCursorPagination
 from apps.comment.serializer import CommentSerializer, CreateCommentSerializer
 from apps.post.service import PostService
@@ -5,6 +7,7 @@ from datetime import datetime, timezone, timedelta
 from .models import Comment
 from core.pagination import build_pagination_dict
 from core.response import ServiceResponseBuilder
+from apps.analytics.tasks import increment_metrics_task
 import uuid
 
 
@@ -15,6 +18,7 @@ class CommentReplyService():
         self.service_response_builder = ServiceResponseBuilder()
         self.error = {}
         self.result = {}
+
     
     def create_comment_or_reply(self, data:dict, current_user, parent_comment_id: uuid.UUID|None = None, post_id: uuid.UUID|None = None) :
         """
@@ -46,35 +50,64 @@ class CommentReplyService():
         serializer.is_valid(raise_exception=True)   # Validate the data the user sent
 
         content = serializer.validated_data.get("content")
+        idempotency_key = serializer.validated_data.get("idempotency_key")
 
         # Create the comment and return the response for either comment creation or reply creation
         if post is None:
             post = parent_comment.post
 
-        comment = Comment.objects.create(content=content, author=current_user, post=post, parent=parent_comment)
+        try:
+            with transaction.atomic():
+                comment = Comment.objects.create(
+                    idempotency_key=idempotency_key, 
+                    content=content, 
+                    author=current_user, 
+                    post=post, 
+                    parent=parent_comment
+                )
 
-        comment = Comment.objects.select_related("author").filter(id=comment.id).first()
+                CommentAnalytics.objects.create(comment=comment)
+
+            comment = Comment.objects.select_related("author").filter(id=comment.id).first()
+            
+            increment_metrics_task.delay(str(comment_id), "comment", "comment", str(uuid.uuid4()), 1)
 
 
-        name_to_send = "comment" if not comment.parent else "reply"
-        self.result = self.service_response_builder.result(message=f"{name_to_send.title()} created successfully", 
-                                                        data={name_to_send: CommentSerializer(comment).data},
-                                                        status_code=201)
+            name_to_send = "comment" if not comment.parent else "reply"
+            self.result = self.service_response_builder.result(message=f"{name_to_send.title()} created successfully", 
+                                                            data={name_to_send: CommentSerializer(comment).data},
+                                                            status_code=201)
 
-        from apps.notification.tasks import create_notification_with_activity_task, notify_online_users_task
+            from apps.notification.tasks import create_notification_with_activity_task, notify_online_users_task
 
-        # Prevents author of a comment and author of a post from getting notified if the comment on their post or reply their comment. Also prevents notifying their followers as well
-        if (not parent_comment and current_user == post.author) or (parent_comment and current_user == parent_comment.author):
-            return self.result, self.error
+            # Prevents author of a comment and author of a post from getting notified if the comment on their post or reply their comment. Also prevents notifying their followers as well
+            if (not parent_comment and current_user == post.author) or (parent_comment and current_user == parent_comment.author):
+                return self.result, self.error
+            
+            
+            create_notification_with_activity_task.delay(recipient_id=str(post.author.id) if not parent_comment else str(parent_comment.author.id), actor_id=str(current_user.id), notification_type=name_to_send, comment_id=str(comment.id)) 
+
+            if name_to_send == "comment":
+                notify_online_users_task.delay(str(current_user.id), name_to_send, target_user_id=str(post.author.id if not parent_comment else parent_comment.author.id), post_id=None, comment_id=str(comment.id))
+            else:
+                notify_online_users_task.delay(str(current_user.id), name_to_send, target_user_id=str(post.author.id if not parent_comment else parent_comment.author.id), post_id=None, reply_id=str(comment.id))
+
+
+        except IntegrityError as exc:
+            comment = Comment.objects.select_related("author").filter(idempotency_key=idempotency_key, author=current_user).first()
+
+            if not comment: raise exc
+
+            self.result = self.service_response_builder.result(
+                data={"comment" if comment.parent is None else "reply": CommentSerializer(comment).data},
+                status_code=201
+            )
+
+        except Exception:
+            self.error = self.service_response_builder.internal_server_error(
+                message=f"Could not create {"comment" if not parent_comment_id else "reply"}. Please try again"
+            )
         
-        
-        create_notification_with_activity_task.delay(recipient_id=str(post.author.id) if not parent_comment else str(parent_comment.author.id), actor_id=str(current_user.id), notification_type=name_to_send, comment_id=str(comment.id)) 
-
-        if name_to_send == "comment":
-            notify_online_users_task.delay(str(current_user.id), name_to_send, target_user_id=str(post.author.id if not parent_comment else parent_comment.author.id), post_id=None, comment_id=str(comment.id))
-        else:
-            notify_online_users_task.delay(str(current_user.id), name_to_send, target_user_id=str(post.author.id if not parent_comment else parent_comment.author.id), post_id=None, reply_id=str(comment.id))
-
         return self.result, self.error
 
 
@@ -135,6 +168,8 @@ class CommentReplyService():
 
         name_to_send = "Comment" if not comment.parent else "Reply"
         comment.delete()
+
+        increment_metrics_task.delay(str(comment_id), "comment", "comment", str(uuid.uuid4()), 1)
         self.result = self.service_response_builder.result(message=f"{name_to_send} successfully deleted")
         return self.result, self.error
     

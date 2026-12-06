@@ -33,12 +33,12 @@ class DynamicCursorPagination(CursorPagination):
         except Exception:
             raise ValidationError({"cursor": "Invalid or expired cursor token. Remove ?cursor= to start from first page."})
 
-    def build_pagination_dict(self, paginator):
+    def build_pagination_dict(self):
         return {
-            "next": paginator.get_next_link(),
-            "previous": paginator.get_previous_link(),
-            "has_next": paginator.get_next_link() is not None,
-            "has_prev": paginator.get_previous_link() is not None
+            "next": self.get_next_link(),
+            "previous": self.get_previous_link(),
+            "has_next": self.get_next_link() is not None,
+            "has_prev": self.get_previous_link() is not None
         }
 
 

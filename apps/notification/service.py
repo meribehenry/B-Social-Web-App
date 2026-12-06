@@ -170,7 +170,7 @@ class NotificationService():
             await redis_client.zrem("online_users", current_user_id_str)
 
 
-    def notify_online_users(self, actor, message_type, target_user=None, post_id=None, comment_id=None, reply_id=None):
+    def notify_online_users(self, actor, message_type, event_id, target_user=None, post_id=None, comment_id=None, reply_id=None):
         if message_type not in {"post", "comment", "reply", "like", "follow"}:
             raise ValueError('Invaild message type. message_type must be either one of the following ("post", "comment", "reply", "like", "follow")')
         
@@ -188,22 +188,24 @@ class NotificationService():
 
         # First publish it to the recipient before the actor followers
         if target_user:
-            score = r.zscore("online_users", str(target_user.id))
-            if score is not None:
-                r.publish(f"user_{str(target_user.id)}_notifications", message)
-
+            self.notify_user_live(r, event_id, str(target_user.id), message)
 
         actor_followers_ids = FollowerService().get_followers_ids(actor) # Get actor followers ids
         # scores = r..zmscore("online_users", actor_followers_ids)
 
         pipe = r.pipeline()
 
+        idempotency_key = f"notification:{event_id}"
+        exist = r.set(idempotency_key, 1, nx=True)
+
+        if not exist:
+            return
+        
         for i in range(len(actor_followers_ids), 500):
             # Get actors follower score (This checks if a follower is online)
             for uid in actor_followers_ids[:500*i]:
                 pipe.zscore("online_users", str(uid))
             scores = pipe.execute()
-
 
             pipe = r.pipeline()
             
@@ -213,7 +215,19 @@ class NotificationService():
                     uid_str = str(uid)
                     if not target_user or (target_user and uid_str != str(target_user.id)):  
                         pipe.publish(f"user_{uid_str}_notifications", message)
+                        
             pipe.execute()
+
+
+    def notify_user_live(self, redis_conn, event_id:str, user_id:str, message):
+        idempotency_key = f"notification:{event_id}{user_id}"
+
+        exist = redis_conn.set(idempotency_key, 1, nx=True)
+
+        if exist:
+            score = redis_conn.zscore("online_users", user_id)
+            if score is not None:
+                redis_conn.publish(f"user_{user_id}_notifications", message)
 
 
 class ActivityService():

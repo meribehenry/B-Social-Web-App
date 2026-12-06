@@ -61,7 +61,7 @@ def create_notification_with_activity_task(self, recipient_id, actor_id, notific
 
 
 @shared_task(bind=True, retry_backoff=5, retry_backoff_max=100, retry_jitter=True, max_retries=3)
-def notify_online_users_task(self, actor_id, message_type, target_user_id=None, post_id=None, comment_id=None, reply_id=None):
+def notify_online_users_task(self, actor_id, message_type, event_id, target_user_id=None, post_id=None, comment_id=None, reply_id=None):
     actor = get_user_model().objects.filter(id=actor_id).first()
     target_user = get_user_model().objects.filter(id=target_user_id).first() if target_user_id else None
     try:
@@ -72,7 +72,8 @@ def notify_online_users_task(self, actor_id, message_type, target_user_id=None, 
             target_user=target_user, 
             post_id=post_id, 
             comment_id=comment_id, 
-            reply_id=reply_id
+            reply_id=reply_id,
+            event_id=event_id
         )
 
     except Exception as exc:

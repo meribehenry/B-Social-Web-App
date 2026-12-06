@@ -39,8 +39,9 @@ class FollowerService():
 
         from apps.notification.tasks import create_notification_with_activity_task, notify_online_users_task
 
+        event_id = f"follow:{str(uuid.uuid4())}"
         create_notification_with_activity_task.delay(str(user_to_follow.id), str(current_user.id), "follow")
-        notify_online_users_task.delay(str(current_user.id), "follow", target_user_id=str(user_to_follow.id))
+        notify_online_users_task.delay(str(current_user.id), "follow", event_id, target_user_id=str(user_to_follow.id))
 
         return self.result, self.error 
     

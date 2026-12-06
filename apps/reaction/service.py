@@ -3,6 +3,7 @@ from apps.reaction.serializer import ToggleReactionSerializer
 from core.response import ServiceResponseBuilder
 from apps.post.service import PostService
 from apps.comment.service import CommentReplyService
+import uuid
 
 
 Post = PostService().get_post_model()
@@ -49,8 +50,10 @@ class PostReactionService():
         if initial_reaction and post_reaction.reaction_type == "like" and post.author != current_user:
             from apps.notification.tasks import create_notification_with_activity_task, notify_online_users_task
 
+            event_id = f"post_reaction:{str(uuid.uuid4())}"
+
             create_notification_with_activity_task.delay(str(post.author.id), str(current_user.id), "like", post_id=str(post.id))
-            notify_online_users_task.delay(str(current_user.id), "like", target_user_id=str(post.author.id), post_id=str(post.id))
+            notify_online_users_task.delay(str(current_user.id), "like", event_id, target_user_id=str(post.author.id), post_id=str(post.id))
 
         return self.result, self.error
 
@@ -146,12 +149,12 @@ class CommentReplyReactionService():
             from apps.notification.tasks import create_notification_with_activity_task, notify_online_users_task
 
             create_notification_with_activity_task.delay(str(comment.author.id), str(current_user.id), "like", comment_id=str(comment.id))
-            
-            if not have_parent:
-                notify_online_users_task.delay(str(current_user.id), "like", target_user_id=str(comment.author.id), comment_id=str(comment.id))
-            else:
-                notify_online_users_task.delay(str(current_user.id), "like", target_user_id=str(comment.author.id), reply_id=str(comment.id))
 
+            event_id = f"comment_reaction:{str(uuid.uuid4())}"
+            if not have_parent:
+                notify_online_users_task.delay(str(current_user.id), "like", event_id, target_user_id=str(comment.author.id), comment_id=str(comment.id))
+            else:
+                notify_online_users_task.delay(str(current_user.id), "like", event_id, target_user_id=str(comment.author.id), reply_id=str(comment.id))
                             
         return self.result, self.error
 
@@ -196,8 +199,7 @@ class CommentReplyReactionService():
             if reaction_type:
                 reactions[reaction_type].append(reaction.comment_id)
             else:
-                reactions[reaction[1]].append(reaction[0])
-     
+                reactions[reaction[1]].append(reaction[0])   
 
         self.result = self.service_response_builder.result(data=reactions)
 

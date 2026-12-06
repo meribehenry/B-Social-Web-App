@@ -87,10 +87,11 @@ class CommentReplyService():
             
             create_notification_with_activity_task.delay(recipient_id=str(post.author.id) if not parent_comment else str(parent_comment.author.id), actor_id=str(current_user.id), notification_type=name_to_send, comment_id=str(comment.id)) 
 
+            event_id = f"{name_to_send}:{str(uuid.uuid4())}"
             if name_to_send == "comment":
-                notify_online_users_task.delay(str(current_user.id), name_to_send, target_user_id=str(post.author.id if not parent_comment else parent_comment.author.id), post_id=None, comment_id=str(comment.id))
+                notify_online_users_task.delay(str(current_user.id), name_to_send, event_id, target_user_id=str(post.author.id if not parent_comment else parent_comment.author.id), post_id=None, comment_id=str(comment.id))
             else:
-                notify_online_users_task.delay(str(current_user.id), name_to_send, target_user_id=str(post.author.id if not parent_comment else parent_comment.author.id), post_id=None, reply_id=str(comment.id))
+                notify_online_users_task.delay(str(current_user.id), name_to_send, event_id, target_user_id=str(post.author.id if not parent_comment else parent_comment.author.id), post_id=None, reply_id=str(comment.id))
 
 
         except IntegrityError as exc:

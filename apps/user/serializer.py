@@ -7,7 +7,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Profile
-        fields = ["display_name", "profile_pic_url", "following_count", "followers_count"]
+        fields = ["display_name", "profile_pic_url", "following_count", "follower_count"]
 
 
 class UserSerializer(serializers.ModelSerializer):

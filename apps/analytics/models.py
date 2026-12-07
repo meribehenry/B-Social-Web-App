@@ -4,7 +4,8 @@ from core.model.base_model import BaseModel
 
 
 class PostAnalytics(BaseModel):
-    post = models.ForeignKey("post.Post", on_delete=models.CASCADE, related_name="analytics")
+    post = models.OneToOneField("post.Post", on_delete=models.CASCADE, related_name="analytics")
+    user = models.ForeignKey("user.User", on_delete=models.CASCADE, related_name="post_analytics", null=True, blank=True)
 
     # Views
     total_views = models.PositiveIntegerField(default=0)
@@ -30,7 +31,8 @@ class PostAnalytics(BaseModel):
 
 
 class CommentAnalytics(BaseModel):
-    comment = models.ForeignKey("comment.Comment", on_delete=models.CASCADE, related_name="analytics")
+    comment = models.OneToOneField("comment.Comment", on_delete=models.CASCADE, related_name="analytics")
+    user = models.ForeignKey("user.User", on_delete=models.CASCADE, related_name="comment_analytics", null=True, blank=True)
 
     # Counts
     like_count = models.PositiveIntegerField(default=0)

@@ -5,7 +5,7 @@ from django.conf import settings
 
 
 class Comment(BaseModel):
-    idempotency_key = models.UUIDField(unique=True)
+    idempotency_key = models.CharField(max_length=36, null=True, blank=True)
     content = models.CharField(max_length=500)
     date_created = models.DateTimeField(default=timezone.now, editable=False)
     date_edited = models.DateTimeField(null=True, blank=True)
@@ -14,4 +14,11 @@ class Comment(BaseModel):
     post = models.ForeignKey("post.Post", on_delete=models.CASCADE, related_name="comments", null=True, blank=True)
     parent = models.ForeignKey("self", on_delete=models.CASCADE, related_name="replies", null=True, blank=True)
 
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["idempotency_key", "author"],
+                name="comment_unique_idempotency_key_for_author",
+            ),
+        ]
 

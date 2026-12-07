@@ -65,8 +65,14 @@ class CreatePostSerializer(serializers.Serializer):
     content = serializers.CharField(max_length=3000, required=False, allow_null=True, allow_blank=True, default=None)
     batch_id = serializers.CharField(required=False, allow_null=True, allow_blank=True, default=None)
     idempotency_key = serializers.CharField(required=True)
-    tags = TagsSerializer(many=True, required=False, allow_null=True, default=[])
+    tags = serializers.ListField(child=serializers.CharField(max_length=50), required=False, allow_null=True, default=[])
 
+
+class EditPostSerializer(serializers.Serializer):
+    title = serializers.CharField(max_length=200, required=False, allow_null=True, allow_blank=True, default=None)
+    content = serializers.CharField(max_length=3000, required=False, allow_null=True, allow_blank=True, default=None)
+    tags = serializers.ListField(child=serializers.CharField(max_length=50), required=False, allow_null=True, default=[])
+    batch_id = serializers.CharField(required=False, allow_null=True, allow_blank=True, default=None)
 
 class UserProfileSerializer(serializers.ModelSerializer):
 

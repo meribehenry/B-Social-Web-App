@@ -11,11 +11,19 @@ class UploadBatch(BaseModel):
         UNUSED = "UNUSED", "Unused"
         EXPIRED = "EXPIRED", "Expired"
 
-    idempotency_key = models.UUIDField(unique=True)
+    idempotency_key = models.CharField(max_length=36, null=True, blank=True)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="upload_batches")
     status = models.CharField(max_length=20, choices=Status.choices,default=Status.UPLOADING)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["idempotency_key", "user"],
+                name="upload_unique_idempotency_key_for_user",
+            ),
+        ]
 
 
 class UploadSession(BaseModel):

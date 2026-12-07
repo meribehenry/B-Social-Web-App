@@ -343,19 +343,19 @@ class ProfileService():
                 profile.update(post_count=F("post_count") + count)
             
             elif field_to_increment == "follower":
-                profile.update(post_count=F("follower_count") + count)
+                profile.update(follower_count=F("follower_count") + count)
 
             elif field_to_increment == "following":
-                profile.update(post_count=F("following_count") + count)
+                profile.update(following_count=F("following_count") + count)
 
             elif field_to_increment == "comment":
-                profile.update(post_count=F("comment_count") + count)
-            
+                profile.update(comment_count=F("comment_count") + count)
+
             elif field_to_increment == "reply":
-                profile.update(post_count=F("reply_count") + count)
+                profile.update(reply_count=F("reply_count") + count)
 
             else:
-                raise Exception ("Invalid field. Field to increment should be either one of ('post', 'follower', 'following', reply', 'comment')")
+                raise Exception ("Invalid field. Field to increment should be either one of ('post', 'follower', 'following', 'reply', 'comment')")
 
             logger.info(f"User ({user_id}) {field_to_increment} count updated")
             return True

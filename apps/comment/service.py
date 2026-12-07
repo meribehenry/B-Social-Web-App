@@ -1,9 +1,10 @@
 from django.db import IntegrityError, transaction
 from apps.analytics.models import CommentAnalytics
 from apps.comment.pagination import CommentCursorPagination
-from apps.comment.serializer import CommentSerializer, CreateCommentSerializer
+from apps.comment.serializer import CommentSerializer, CreateCommentSerializer, EditCommentSerializer
 from apps.post.service import PostService
 from datetime import datetime, timezone, timedelta
+from apps.user.service import ProfileService
 from .models import Comment
 from core.pagination import build_pagination_dict
 from core.response import ServiceResponseBuilder
@@ -26,6 +27,7 @@ class CommentReplyService():
         """
         if post_id and parent_comment_id:
             raise ValueError("Can only use either post_id or comment_id")
+        
         post = None
         parent_comment = None
 
@@ -66,14 +68,25 @@ class CommentReplyService():
                     parent=parent_comment
                 )
 
-                CommentAnalytics.objects.create(comment=comment)
+                CommentAnalytics.objects.create(comment=comment, user=current_user)
+
 
             comment = Comment.objects.select_related("author").filter(id=comment.id).first()
             
-            increment_metrics_task.delay(str(comment_id), "comment", "comment", str(uuid.uuid4()), 1)
-
 
             name_to_send = "comment" if not comment.parent else "reply"
+
+            # Increment the post metrics for the comment that was created
+            if post_id:
+                increment_metrics_task.delay(str(post_id), "post", "comment", str(uuid.uuid4()), 1)
+
+            # Increment the comment (comment here also represent reply) metrics for the reply that was created 
+            else:
+                increment_metrics_task.delay(str(parent_comment_id), "comment", "reply", str(uuid.uuid4()), 1)
+
+
+            ProfileService().increment_count(current_user.id, name_to_send, count=1)
+
             self.result = self.service_response_builder.result(message=f"{name_to_send.title()} created successfully", 
                                                             data={name_to_send: CommentSerializer(comment).data},
                                                             status_code=201)
@@ -90,6 +103,7 @@ class CommentReplyService():
             event_id = f"{name_to_send}:{str(uuid.uuid4())}"
             if name_to_send == "comment":
                 notify_online_users_task.delay(str(current_user.id), name_to_send, event_id, target_user_id=str(post.author.id if not parent_comment else parent_comment.author.id), post_id=None, comment_id=str(comment.id))
+            
             else:
                 notify_online_users_task.delay(str(current_user.id), name_to_send, event_id, target_user_id=str(post.author.id if not parent_comment else parent_comment.author.id), post_id=None, reply_id=str(comment.id))
 
@@ -100,8 +114,9 @@ class CommentReplyService():
             if not comment: raise exc
 
             self.result = self.service_response_builder.result(
+                message=f"{'Comment' if comment.parent is None else 'Reply'} already exists",
                 data={"comment" if comment.parent is None else "reply": CommentSerializer(comment).data},
-                status_code=201
+                status_code=200
             )
 
         except Exception:
@@ -128,8 +143,8 @@ class CommentReplyService():
             self.error = self.service_response_builder.forbidden_error(message="You are not authorized to perform this action")
             return self.result, self.error
 
-        serializer = CreateCommentSerializer(data=data)
-        serializer.is_valid()
+        serializer = EditCommentSerializer(data=data)
+        serializer.is_valid(raise_exception=True)   # Validate the data the user sent
 
         new_content = serializer.validated_data.get("content")
         name_to_send = "Comment" if not comment.parent else "Reply"     # This is for the response name
@@ -170,7 +185,17 @@ class CommentReplyService():
         name_to_send = "Comment" if not comment.parent else "Reply"
         comment.delete()
 
-        increment_metrics_task.delay(str(comment_id), "comment", "comment", str(uuid.uuid4()), 1)
+        # Prevent the post metrics from being decremented if the comment was a reply to another comment (i.e. it is a reply to a comment)
+        if not comment.parent:
+            increment_metrics_task.delay(str(comment.post_id), "post", "comment", str(uuid.uuid4()), -1)
+
+        # Prevent a comment metrics from being decremented if the comment has no parent comment (i.e. it is a comment to a post)
+        if comment.parent:
+            increment_metrics_task.delay(str(comment.parent_id), "comment", "reply", str(uuid.uuid4()), -1)
+
+        # Increment the user profile count for the comment or reply that was deleted
+        ProfileService().increment_count(current_user.id, name_to_send.lower(), count=-1)
+
         self.result = self.service_response_builder.result(message=f"{name_to_send} successfully deleted")
         return self.result, self.error
     

@@ -99,9 +99,9 @@ class BSocialAuthService():
         if user and user.status == "pending_verification":
             self.error = {
                 "message": "Account registered already. Verify your email to continue",
-                "error": "Conflict error",
+                "status": "success",
                 "data": {"user": UserSerializer(user).data},
-                "status_code": status.HTTP_409_CONFLICT
+                "status_code": status.HTTP_200_OK
             }
             logger.info("Registeration failed. User already registered only verification required")
 
@@ -123,7 +123,8 @@ class BSocialAuthService():
         logger.info("User successfully registered an account. Please verify your email to continue")
 
         otp = self.generate_or_update_otp(email, "REGISTRATION")
-        
+
+        print(otp)
         # Send email here
         send_otp_email.delay(email, {"otp":otp})
 
@@ -264,6 +265,7 @@ class BSocialAuthService():
 
         if user:
             otp = self.generate_or_update_otp(email, purpose)
+            print(otp)
             send_otp_email.delay(email, {"otp":otp})
             logger.info("OTP Resent")
 
@@ -291,7 +293,7 @@ class BSocialAuthService():
             self.error = {
                 "message": "Account registered but needs verification. Verify your email to continue",
                 "error": "Unauthorized error",
-                "data": {"unverified_user": UserSerializer(data=user)},
+                "data": {"unverified_user": UserSerializer(user).data},
                 "status_code": status.HTTP_401_UNAUTHORIZED
             }
             logger.info("Login failed due to unverified account")
@@ -353,6 +355,7 @@ class BSocialAuthService():
 
         if user and user.email_verified:
             otp = self.generate_or_update_otp(email, purpose)
+            print(otp)
             send_otp_email.delay(email, {"otp":otp})
 
         self.result = self.service_response_builder.result(

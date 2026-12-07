@@ -12,8 +12,6 @@ from apps.upload.serializer import MediaUploadSerializer
 from core.logger.logger_client import get_logger
 import cloudinary.api 
 import cloudinary
-import hashlib
-import hmac
 import json
 import uuid
 
@@ -39,7 +37,7 @@ class UploadService():
         upload_preset = ""
 
         if file_info["purpose"] == "post":  
-            upload_preset = f"b_social_posts_{file_info["resource_type"]}
+            upload_preset = f"b_social_posts_{file_info["resource_type"]}"
                 
         elif file_info["purpose"] == "profile_pic": upload_preset = "b_social_profile_pic"
 
@@ -193,18 +191,17 @@ class UploadService():
 
             files_info = files_info_result[1]
 
-            uploads = []
 
             logger.info("Creating signatures")
             with transaction.atomic():
-                batch = UploadBatch.objects.create(user=user)
+                batch = UploadBatch.objects.create(user=user, idempotency_key=idempotency_key)
 
                 sessions = []
                 for file_info in files_info:
 
                     timestamp = int(time())
                     expire_at = timestamp + 3600
-                    upload_id = uuid.uuid4().hex
+                    upload_id = uuid.uuid4()
                     public_id = f"user_{user.id}_{str(upload_id)}"
 
                     params = {
@@ -222,6 +219,7 @@ class UploadService():
                         batch=batch,
                         user=user,
                         resource_type=file_info.get("resource_type"),
+                        upload_id=upload_id,
                         public_id=public_id,
                         purpose=file_info.get("purpose"),
                         bytes=file_info.get("size"),
@@ -235,6 +233,8 @@ class UploadService():
                     sessions.append(upload)
 
                 UploadSession.objects.bulk_create(sessions)
+
+            uploads = [self.create_upload_data(upload, user) for upload in sessions]
 
 
             self.result = self.service_response_builder.result(
@@ -307,7 +307,13 @@ class UploadService():
         for upload_session in batch.uploads.all():
             if upload_session.status == "UPLOADING":
                 try:
-                    result = cloudinary.api.resource(upload_session.public_id, resource_type=upload_session.resource_type)
+                    # result = cloudinary.api.resource(upload_session.public_id, resource_type=upload_session.resource_type)
+                    result = {
+                        "secure_url": "http://res.cloudinary.com/demo/image/upload/sample.jpg",
+                        "bytes": 123456,
+                        "format": "jpg",
+                    }
+                    print("Validating from cloudinary")
 
                 except cloudinary.exceptions.NotFound:
                     logger.info("Media file not found")
@@ -335,15 +341,16 @@ class UploadService():
                 upload_session
             )
 
-            with transaction.atomic():
-                batch.status = "UPLOADED"
-                batch.updated_at = datetime.now(timezone.utc)
+        print("waiting in transaction")
+        with transaction.atomic():
+            batch.status = "UPLOADED"
+            batch.updated_at = datetime.now(timezone.utc)
 
-                UploadSession.objects.bulk_update(medias_to_update, ["status", "secure_url", "updated_at", "format", " bytes"])
-                batch.save(update_fields=["status", "updated_at"])
-                
-                logger.info(f"Validation completed, upload batch with an id {batch.id} marked as uploaded")
-
+            UploadSession.objects.bulk_update(medias_to_update, ["status", "secure_url", "updated_at", "format", "bytes"])
+            batch.save(update_fields=["status", "updated_at"])
+            
+            logger.info(f"Validation completed, upload batch with an id {batch.id} marked as uploaded")
+            print("completed transaction")
             return True, medias_to_update
 
 
@@ -365,6 +372,13 @@ class UploadService():
 
         # Parse the raw_body
         result = json.loads(raw_body)
+
+        # result = {
+        #     "upload_id": "7443e50318794a8394d2658af3b13fb4",
+        #     "bytes": 123456,
+        #     "secure_url": "http://res.cloudinary.com/demo/image/upload/sample.jpg",
+        #     "format": "jpg"
+        # }
 
         try:
             upload_session = UploadSession.objects.select_related("batch").filter(upload_id=result.get("upload_id")).first()
@@ -468,3 +482,12 @@ class UploadService():
 
         logger.info("Media files sorted")
         return sorted_files
+
+    
+    def get_upload_session_model(self):
+        return UploadSession
+    
+    def get_upload_batch_model(self):
+        return UploadBatch
+
+    

@@ -3,8 +3,9 @@ from django.db import IntegrityError, transaction
 from rest_framework import status
 from apps.analytics.models import PostAnalytics
 from apps.upload.models import UploadBatch
+from apps.upload.service import UploadService
 from core.response import ServiceResponseBuilder
-from .serializer import CreatePostSerializer, PostSerializer, SearchResultSerializer
+from .serializer import CreatePostSerializer, EditPostSerializer, PostSerializer, SearchResultSerializer
 from .models import Post, PostMedia, PostTag
 from apps.upload.service import UploadService
 from apps.upload.tasks import delete_media_file_task
@@ -32,15 +33,31 @@ class PostService():
 
     def create_post_medias(self, medias, batch, post, current_user):
         logger.info("Creating post media/medias....")
+        upload_session_to_update = []
+        post_medias = []
+        
+        for upload_session in medias:
 
-        for media_info in medias:
-            upload_session = media_info.pop("upload_session")
-            media_info.pop("purpose")
-            PostMedia.objects.create(**media_info, post=post, user=current_user)
+            post_medias.append(
+                PostMedia(
+                    secure_url=upload_session.secure_url,
+                    size=upload_session.bytes,
+                    format=upload_session.format,
+                    asset_folder=upload_session.asset_folder,
+                    resource_type=upload_session.resource_type,
+                    public_id=upload_session.public_id,
+                    upload_session_id=upload_session.id, 
+                    post=post, 
+                    user=current_user
+                )
+            )
 
             upload_session.status = "USED"
             upload_session.updated_at = datetime.now(timezone.utc)
-            upload_session.save(update_fields=["status", "updated_at"])
+            upload_session_to_update.append(upload_session)
+
+        PostMedia.objects.bulk_create(post_medias)
+        UploadService().get_upload_session_model().objects.bulk_update(upload_session_to_update, ["status", "updated_at"])
 
         batch.status = "USED"
         batch.updated_at = datetime.now(timezone.utc)
@@ -48,16 +65,31 @@ class PostService():
         logger.info("Post media/medias successfully created")
 
     def create_and_set_tag(self, tags, post):
-        tag_objects = []
 
         names = []            
-        for tag_dict in tags:
-            name = tag_dict["name"].strip()
+        for tag in tags:
+            name = tag.strip()
             names.append(name)
-            tag_objects.append(name)
-        
-        PostTag.objects.bulk_create(tag_objects)
-        post.tags.set(list(PostTag.objects.filter(name__in=names).all()))
+
+        if not names: return
+
+        existing_names = set(
+            PostTag.objects.filter(name__in=names).values_list("name", flat=True)
+        )
+
+        tag_objects = []
+        reserved_slugs = set()
+
+        for name in names:
+            if name not in existing_names:
+                slug = PostTag.generate_unique_slug(name, reserved_slugs)
+                reserved_slugs.add(slug)
+                tag_objects.append(PostTag(name=name, slug=slug))
+
+        if tag_objects:
+            PostTag.objects.bulk_create(tag_objects, ignore_conflicts=True)
+
+        post.tags.set(PostTag.objects.filter(name__in=names))
 
 
     def post_not_found_result(self):
@@ -73,12 +105,12 @@ class PostService():
 
         serializer = CreatePostSerializer(data=data)
         serializer.is_valid(raise_exception=True)
-        validated_data = serializer.data
+        validated_data = serializer.validated_data
 
         title = validated_data.get("title", "")
         content = validated_data.get("content", "")
         batch_id = validated_data.get("batch_id")
-        idempotency_key = validated_data.get("batch_id")
+        idempotency_key = validated_data.get("idempotency_key")
         tags = validated_data.get("tags")
 
         if not content and not batch_id:
@@ -108,6 +140,7 @@ class PostService():
                     author=current_user,
                     )
                 
+                
                 if tags:
                     logger.info("Creating post tag/tags....")
                     self.create_and_set_tag(tags, post)
@@ -120,7 +153,8 @@ class PostService():
                 if medias:
                     self.create_post_medias(medias, batch, post, current_user)
 
-                PostAnalytics.objects.create(post=post)
+
+                PostAnalytics.objects.create(post=post, user=current_user)
 
                 optimised_post = Post.objects.select_related(
                     "author",
@@ -139,6 +173,7 @@ class PostService():
             )
 
             ProfileService().increment_count(current_user.id, "post", count=1)
+            
             from apps.notification.tasks import create_activity_task, notify_online_users_task
 
             event_id = f"post:{str(uuid.uuid4())}"
@@ -157,21 +192,22 @@ class PostService():
                     ).prefetch_related(
                         "medias", 
                         "tags"
-                        ).filter(idempotency_key, author=current_user).first()
+                        ).filter(idempotency_key=idempotency_key, author=current_user).first()
             if not post:
                 raise exc
             
             self.result = self.service_response_builder.result(
-                message = "Post successfully created",
-                status_code = status.HTTP_201_CREATED,
+                message = "Post already created",
+                status_code = status.HTTP_200_OK,
                 data = {"post": PostSerializer(post).data}
             )    
 
-        except Exception:
+        except Exception as exc:
             self.error = self.service_response_builder.internal_server_error(
             message="Could not create post. Please try again"
             )
             logger.info("Could not create post")
+            raise exc
         
         return self.result, self.error
 
@@ -199,9 +235,9 @@ class PostService():
             logger.info("Cannot edit post after 48 hours")
             return self.result, self.error
         
-        serializer = CreatePostSerializer(data=data)
+        serializer = EditPostSerializer(data=data)
         serializer.is_valid(raise_exception=True)
-        validated_data = serializer.data
+        validated_data = serializer.validated_data
 
         title=  validated_data.get("title", "")
         content =  validated_data.get("content", "")
@@ -228,7 +264,7 @@ class PostService():
 
         try:
             if batch_id:
-                validate_result = UploadService().validate_upload(batch_id)
+                validate_result = UploadService().validate_upload(batch_id, "post")
                 if isinstance(validate_result, tuple):
                     return validate_result
 
@@ -315,7 +351,7 @@ class PostService():
             return self.post_not_found_result()
 
         if post.author != current_user:
-            self.service_response_builder.forbidden_error(
+            self.error = self.service_response_builder.forbidden_error(
                 message= "You are not authorized to perform this action"
             )
             logger.info("User not authorized")
@@ -326,11 +362,13 @@ class PostService():
         try:
             with transaction.atomic():
                 if post.medias.all(): # type: ignore
-                    old_post_medias = post.medias.all().values("id", "resoucre_type") # type: ignore
-                    post.medias.delete() # type: ignore 
+                    old_post_medias = post.medias.all().values("public_id", "resource_type") # type: ignore
+                    post.medias.all().delete() # type: ignore
                     logger.info("Deleted all the post media")
 
                 post.delete()
+                
+            ProfileService().increment_count(current_user.id, "post", count=-1)
 
         except Exception as exc:
             return self.result, self.service_response_builder.internal_server_error()

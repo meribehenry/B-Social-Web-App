@@ -31,7 +31,7 @@ class UploadMediaFileView(APIView):
 class WebhookCallbackView(APIView):
 
     def post(self, request):
-        result, _ = upload_service.validate_webhook_result(request.header, request.body)
+        result, _ = upload_service.validate_webhook_result(request.headers, request.body)
 
         return api_success_response_handler.success(
             status_code=result.get("status_code"),

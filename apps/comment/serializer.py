@@ -40,3 +40,7 @@ class CommentSerializer(serializers.ModelSerializer):
 class CreateCommentSerializer(serializers.Serializer):
     idempotency_key = serializers.CharField(required=True)
     content = serializers.CharField(max_length=500)
+
+
+class EditCommentSerializer(serializers.Serializer):
+    content = serializers.CharField(max_length=500)

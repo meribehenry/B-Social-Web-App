@@ -22,14 +22,15 @@ class CommentAuthorSerializer(serializers.ModelSerializer):
         model = get_user_model_class()
         fields = ["id", "username", "profile"]
 
-class PostAnalyticsSerializer(serializers.ModelSerializer):
-
+class CommentAnalyticsSerializer(serializers.ModelSerializer):
+    pass
     class Meta:
         model = CommentAnalytics
         fields = ["like_count", "reply_count",  "share_count"]
 
 class CommentSerializer(serializers.ModelSerializer):
     author = CommentAuthorSerializer(read_only=True)
+    analytics = CommentAnalyticsSerializer(read_only=True)
 
     class Meta:
         model = Comment

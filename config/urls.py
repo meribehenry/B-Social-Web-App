@@ -37,6 +37,8 @@ urlpatterns = [
     path(settings.BASE_URL + 'users/<uuid:pk>/following/', follow_view.GetFollowingView.as_view(), name="following"),
     path(settings.BASE_URL + 'posts/<uuid:pk>/reaction', reaction_view.PostReactionView.as_view(), name="post-reaction"),
     path(settings.BASE_URL + 'comments/<uuid:pk>/reaction', reaction_view.CommentReplyReactionView.as_view(), name="comment-reaction"),
+    path(settings.BASE_URL + 'posts/reaction', reaction_view.GetPostReactionView.as_view(), name="post-reaction"),
+    path(settings.BASE_URL + 'comments/reaction', reaction_view.GetCommentReplyReactionView.as_view(), name="comment-reaction"),
     path(settings.BASE_URL + 'notifications/', include("apps.notification.urls")),
     path(settings.BASE_URL + 'analytics/', include("apps.analytics.urls")),
     path(settings.BASE_URL + 'posts/<uuid:pk>/analytics', analytics_view.PostAnalyticsView.as_view(), name="get-post-analytics"),

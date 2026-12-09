@@ -42,7 +42,7 @@ def create_notification_task(self, recipient_id, actor_id, notification_type, in
 
 
 @shared_task(bind=True, retry_backoff=2, retry_backoff_max=300, retry_jitter=True, max_retries=4)
-def create_notification_with_activity_task(self, recipient_id, actor_id, notification_type, post_id=None, comment_id=None):
+def create_notification_with_activity_task(self, recipient_id, actor_id, notification_type, post_id=None, comment_id=None, reply_id=None):
 
 
     try:
@@ -51,7 +51,8 @@ def create_notification_with_activity_task(self, recipient_id, actor_id, notific
                 actor_id, 
                 notification_type, 
                 post_id, 
-                comment_id
+                comment_id, 
+                reply_id
             )
     
     except Exception as exc:

@@ -25,7 +25,7 @@ class EditProfileSerializer(serializers.Serializer):
     bio = serializers.CharField(max_length=500, required=False, allow_null=True, allow_blank=True, default=None)
     profession = serializers.CharField(max_length=100, required=False, allow_null=True, allow_blank=True, default=None)
     batch_id = serializers.CharField(required=False, allow_null=True, allow_blank=True, default=None)
-    username = serializers.CharField(max_length=20)
+    username = serializers.CharField(max_length=20, required=False, allow_null=True, allow_blank=True, default=None)
 
 
 class ProfileUserSerializer(serializers.ModelSerializer):
@@ -50,10 +50,10 @@ class ProfileSerializer(serializers.ModelSerializer):
             "bio",  
             "profession", 
             "following_count", 
-            "followers_count", 
-            "posts_count", 
-            "comments_count", 
-            "replies_count", 
+            "follower_count", 
+            "post_count", 
+            "comment_count", 
+            "reply_count", 
             "like_count", 
             "last_updated", 
             "user"

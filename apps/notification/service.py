@@ -19,7 +19,7 @@ class NotificationService():
         self.result = {}
 
 
-    def create_notification(self, recipient_id, actor_id, notification_type, info_text=None, post_id=None, comment_id=None):
+    def create_notification(self, recipient_id, actor_id, notification_type, info_text=None, post_id=None, comment_id=None, reply_id=None):
 
         if notification_type not in {"like", "reply", "comment", "follow", "info", "post"}:
             raise ValueError(f"Invalid notification type. Allowed types [like, reply, comment, follow, info, post]")
@@ -30,13 +30,14 @@ class NotificationService():
                 recipient_id=recipient_id, 
                 info_text=info_text,
                 post_id=post_id,
-                comment_id=comment_id
+                comment_id=comment_id,
+                reply_id=reply_id
             )
 
         return notification
     
 
-    def create_notification_with_activity(self, recipient_id, actor_id, notification_type, post_id=None, comment_id=None):
+    def create_notification_with_activity(self, recipient_id, actor_id, notification_type, post_id=None, comment_id=None, reply_id=None):
         """
         This creates both notification and activity row in a single transaction.\n
         The 'notification_type' here is also used for the 'activity_type', which does not support 'info' notification type. And the recipient is the 'target_user' column for the activity table 
@@ -45,9 +46,9 @@ class NotificationService():
             raise ValueError(f"Invalid notification or activity type. Allowed types for [like, reply, comment, follow, post]")
         
         with transaction.atomic():
-            self.create_notification(recipient_id, actor_id, notification_type, post_id=post_id, comment_id=comment_id)
+            self.create_notification(recipient_id, actor_id, notification_type, post_id=post_id, comment_id=comment_id, reply_id=reply_id)
             
-            ActivityService().create_activity(actor_id, activity_type=notification_type, post_id=post_id, comment_id=comment_id, target_user_id=recipient_id)
+            ActivityService().create_activity(actor_id, activity_type=notification_type, post_id=post_id, comment_id=comment_id, reply_id=reply_id, target_user_id=recipient_id)
 
             return True
 
@@ -87,7 +88,7 @@ class NotificationService():
         updated_count = Notification.objects.filter(id__in=serilizer.validated_data.get("notification_ids"), is_read=False).update(is_read=True) 
         unread_count= Notification.objects.filter(recipient_id=current_user.id, is_read=False).count()
 
-        if updated_count is 0:
+        if updated_count == 0:
             self.result = self.service_response_builder.result(message="No notifications marked as read", data={"unread_count":unread_count})
         else:   
             self.result = self.service_response_builder.result(message=f"{updated_count} notifications marked as read", data={"unread_count":unread_count})
@@ -196,24 +197,29 @@ class NotificationService():
         pipe = r.pipeline()
 
         idempotency_key = f"notification:{event_id}"
-        exist = r.set(idempotency_key, 1, nx=True)
+        exist = r.set(idempotency_key, 1, nx=True, ex=60)  # Set a 60 seconds expiration for the idempotency key
 
         if not exist:
             return
-        
-        for i in range(len(actor_followers_ids), 500):
+        BATCH_SIZE = 500
+
+        for i in range(0, len(actor_followers_ids), BATCH_SIZE):
+            batch_ids = actor_followers_ids[i : i + BATCH_SIZE]
+
             # Get actors follower score (This checks if a follower is online)
-            for uid in actor_followers_ids[:500*i]:
+            for uid in batch_ids:
                 pipe.zscore("online_users", str(uid))
             scores = pipe.execute()
 
             pipe = r.pipeline()
+
+            target_user_id = str(target_user.id) if target_user else None
             
             # Publish the message for each of the actor follower online
-            for uid, score in zip(actor_followers_ids[:500*i], scores):     # type: ignore
+            for uid, score in zip(batch_ids, scores):     # type: ignore
                 if score is not None:
                     uid_str = str(uid)
-                    if not target_user or (target_user and uid_str != str(target_user.id)):  
+                    if not target_user or (target_user and uid_str != target_user_id):  # Avoid sending the message to the target user again if they are also a follower
                         pipe.publish(f"user_{uid_str}_notifications", message)
                         
             pipe.execute()
@@ -222,7 +228,7 @@ class NotificationService():
     def notify_user_live(self, redis_conn, event_id:str, user_id:str, message):
         idempotency_key = f"notification:{event_id}{user_id}"
 
-        exist = redis_conn.set(idempotency_key, 1, nx=True)
+        exist = redis_conn.set(idempotency_key, 1, nx=True, ex=60)  # Set a 60 seconds expiration for the idempotency key
 
         if exist:
             score = redis_conn.zscore("online_users", user_id)
@@ -237,7 +243,7 @@ class ActivityService():
         self.result = {}
 
 
-    def create_activity(self, actor_id, activity_type, post_id=None, comment_id=None, target_user_id=None):
+    def create_activity(self, actor_id, activity_type, post_id=None, comment_id=None, target_user_id=None, reply_id=None):
 
         if activity_type.lower() not in {"like", "reply", "comment", "follow", "post"}:
             raise ValueError(f"Invalid activity type. Allowed types [like, reply, comment, follow, post]")
@@ -247,7 +253,8 @@ class ActivityService():
                 actor_id=actor_id, 
                 post_id=post_id,
                 comment_id=comment_id,
-                target_user_id=target_user_id
+                target_user_id=target_user_id,
+                reply_id=reply_id
             )
 
 

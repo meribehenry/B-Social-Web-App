@@ -48,6 +48,7 @@ class PostReactionView(APIView):
         )
     
 
+class GetPostReactionView(APIView):
     def get(self, request, *args, **kwargs):
         
         result, error = PostReactionService().get_reacted_post_ids(request.user, reaction_type=request.GET.get("reaction_type"))
@@ -109,6 +110,7 @@ class CommentReplyReactionView(APIView):
         )
     
 
+class GetCommentReplyReactionView(APIView):
     def get(self, request, *args, **kwargs):
 
         result, error = CommentReplyReactionService().get_reacted_comment_ids(request.user, reaction_type=request.GET.get("reaction_type"))

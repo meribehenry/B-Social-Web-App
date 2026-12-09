@@ -3,6 +3,7 @@ from apps.follow.serializer import EditFollowSerializer, FollowersSerializer, Fo
 from core.response import ServiceResponseBuilder
 from django.contrib.auth import get_user_model
 from apps.user.service import UserService
+from apps.user.tasks import increment_profile_count_task
 from .models import Follow
 from core.pagination import build_pagination_dict
 import uuid
@@ -34,6 +35,8 @@ class FollowerService():
             return self.result, self.error 
 
         Follow.objects.create(follower_id=current_user.id, followed_user_id=user_to_follow.id)
+        increment_profile_count_task.delay(str(current_user.id), "following", count=1)
+        increment_profile_count_task.delay(str(user_to_follow.id), "follower", count=1)
 
         self.result = self.service_response_builder.result(status_code=201, message="Successfully followed user")
 
@@ -46,24 +49,27 @@ class FollowerService():
         return self.result, self.error 
     
     
-    def unfollow_user(self, user_to_follow_id, user):
+    def unfollow_user(self, user_to_follow_id, current_user):
         user_to_follow = UserService().get_user_object(user_to_follow_id)
 
         if not user_to_follow:
             self.error = self.service_response_builder.not_found_error(message="User not found")
             return self.result, self.error
 
-        if user_to_follow_id == user.id:
+        if user_to_follow_id == current_user.id:
             self.error = self.service_response_builder.conflict_error(message="Cannot unfollow yourself")
             return self.result, self.error
         
-        following_obj = Follow.objects.filter(followed_user_id=user_to_follow.id, follower_id=user.id)
+        following_obj = Follow.objects.filter(followed_user_id=user_to_follow.id, follower_id=current_user.id)
 
         if not following_obj:
             self.error = self.service_response_builder.conflict_error("You are not following user")
             return self.result, self.error
 
         following_obj.delete()
+
+        increment_profile_count_task.delay(str(current_user.id), "following", count=-1)
+        increment_profile_count_task.delay(str(user_to_follow.id), "follower", count=-1)
         
         self.result = self.service_response_builder.result(status_code=200, message="Successfully unfollowed user")
         return self.result, self.error 

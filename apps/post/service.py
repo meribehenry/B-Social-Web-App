@@ -179,7 +179,7 @@ class PostService():
             event_id = f"post:{str(uuid.uuid4())}"
 
             create_activity_task.delay(str(current_user.id), activity_type="post", post_id=str(optimised_post.id))
-            notify_online_users_task.delay(str(current_user.id), "post", event_id, target_user_id=None, post_id=str(optimised_post.id), comment_id=None)
+            notify_online_users_task.delay(str(current_user.id), "post", event_id, post_id=str(optimised_post.id))
 
             logger.info("Post successfully created")
             return self.result, self.error

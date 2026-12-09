@@ -145,24 +145,23 @@ class ProfileService():
         for upload_session in medias:
 
             if upload_session.purpose == "profile_pic":
-                profile.profile_pic_public_id = upload_session.get("public_id")
-                profile.profile_pic_url = upload_session.get("secure_url")
+                profile.profile_pic_public_id = upload_session.public_id
+                profile.profile_pic_url = upload_session.secure_url
 
-                profile_fields_to_update.extend(["profile_pic_public_id", "profile_pic_ur"])
+                profile_fields_to_update.extend(["profile_pic_public_id", "profile_pic_url"])
                 
             else:
-                profile.profile_banner_public_id = upload_session.get("public_id")
-                profile.profile_banner_url = upload_session.get("secure_url")
+                profile.profile_banner_public_id = upload_session.public_id
+                profile.profile_banner_url = upload_session.secure_url
 
                 profile_fields_to_update.extend(["profile_banner_url", "profile_banner_public_id"])
 
             upload_session.status = "USED"
             upload_session.updated_at = datetime.now(timezone.utc)
-            upload_session.save(update_fields=["status", "updated_at"])
 
         batch.status = "USED"
         batch.updated_at = datetime.now(timezone.utc)
-
+       
         UploadSession.objects.bulk_update(medias, ["status", "updated_at"])
         batch.save(update_fields=["status", "updated_at"])
 
@@ -196,7 +195,7 @@ class ProfileService():
         username = serializer.data.get("username", "")
 
 
-        if display_name is None and batch_id is None and bio is None and profession is None:
+        if display_name is None and batch_id is None and bio is None and profession is None and username is None:
             self.error = self.service_response_builder.bad_request_error(
                 message="Invaild request. Please ensure you update at least one field"
             )
@@ -286,7 +285,7 @@ class ProfileService():
                     logger.info("Removed all the old profile media if they existed")
 
                     if medias:
-                        self._add_profile_medias(medias, batch, profile)
+                        self._add_profile_medias(medias, batch, profile, profile_fields_to_update)
 
                 profile.last_updated = datetime.now(timezone.utc)
                 profile.save(update_fields=[*profile_fields_to_update, "last_updated"])
@@ -324,7 +323,7 @@ class ProfileService():
 
         self.result = self.service_response_builder.result(
             status_code = status.HTTP_200_OK,
-            data = {"user": ProfileSerializer(profile).data}
+            data = {"profile": ProfileSerializer(profile).data}
         )
 
         return self.result, self.error

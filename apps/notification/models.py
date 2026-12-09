@@ -19,8 +19,10 @@ class Notification(BaseModel):
     notification_type = models.CharField(max_length=10, choices=NOTIFICATION_TYPES)
    
     # Optional context fields (Nullable)
-    post = models.ForeignKey('post.Post', on_delete=models.SET_NULL, null=True, blank=True)
-    comment = models.ForeignKey('comment.Comment', on_delete=models.SET_NULL, null=True, blank=True)
+    post = models.ForeignKey('post.Post', on_delete=models.SET_NULL, null=True, blank=True, related_name="post_notifications")
+    comment = models.ForeignKey('comment.Comment', on_delete=models.SET_NULL, null=True, blank=True, related_name="comment_notifications")
+    reply = models.ForeignKey('comment.Comment', on_delete=models.SET_NULL, null=True, blank=True, related_name="reply_notifications")
+
    
     # Generic info message (used for your 'info' type or fallback descriptions)
     info_text = models.CharField(max_length=255, null=True, blank=True)
@@ -49,8 +51,9 @@ class Activity(BaseModel):
     activity_type = models.CharField(max_length=10, choices=ACTIVITY_TYPES)
    
     # Optional context fields (Nullable)
-    post = models.ForeignKey('post.Post', on_delete=models.SET_NULL, null=True, blank=True)
-    comment = models.ForeignKey('comment.Comment', on_delete=models.SET_NULL, null=True, blank=True)
+    post = models.ForeignKey('post.Post', on_delete=models.SET_NULL, null=True, blank=True, related_name="post_activities")
+    comment = models.ForeignKey('comment.Comment', on_delete=models.SET_NULL, null=True, blank=True, related_name="comment_activities")
+    reply = models.ForeignKey('comment.Comment', on_delete=models.SET_NULL, null=True, blank=True, related_name="reply_activities")
     target_user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="activities_about_me")
  
     # text = models.CharField(max_length=255, null=True, blank=True)

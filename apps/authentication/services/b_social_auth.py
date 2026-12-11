@@ -1,6 +1,6 @@
 from datetime import datetime, timezone, timedelta
 from django.db import transaction
-from django.db.models import F
+from django.db.models import F, Q
 from core.response import ServiceResponseBuilder
 from django.contrib.auth.hashers import make_password
 from ..models import  UserToken
@@ -436,3 +436,13 @@ class BSocialAuthService():
         logger.info("Successfully logged out")
 
         return self.result, self.error
+
+
+    def update_last_active(self, user_id):
+        today = datetime.today()
+        print(f"Updating last active for user {user_id}, today is {today}")
+
+        c = get_user_model().objects.filter(
+        Q(last_active__lt=today) | Q(last_active__isnull=True), id=user_id).update(last_active=today)
+
+        return c > 0

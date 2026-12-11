@@ -97,6 +97,7 @@ REST_FRAMEWORK = {
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=60000),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=30),
+    "USER_CLAIM": "user_id",
     # "ROTATE_REFRESH_TOKENS": False,
     # "BLACKLIST_AFTER_ROTATION": False
 

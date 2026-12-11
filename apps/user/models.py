@@ -73,6 +73,7 @@ class User(AbstractBaseUser, PermissionsMixin):
     role = models.CharField(default="user", choices=[("user", "User"), ("admin", "Admin"), ("moderator", "Moderator")])
     is_active = models.BooleanField(default=False)
     is_staff = models.BooleanField(default=False)
+    last_active = models.DateField(null=True, blank=True, db_index=True, help_text="The last date the user was active on the platform")
 
     USERNAME_FIELD = 'email'
     REQUIRED_FIELDS = ['username']

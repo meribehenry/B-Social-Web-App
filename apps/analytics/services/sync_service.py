@@ -37,7 +37,7 @@ class PostAnalyticsSyncService():
 
         for _ in range(25):
 
-            dirty_post_ids: list = r.spop("analytics:dirty_post_ids", 20) # type:ignore
+            dirty_post_ids = r.spop("analytics:dirty_post_ids", 20) # type:ignore
 
             if not dirty_post_ids:
                 return None
@@ -57,9 +57,11 @@ class PostAnalyticsSyncService():
 
             results = pipe.execute()    # List of lists e.g [[list, int, int, int, int], [....], ...]
             rollback_data = {}
+            print("Results from redis:", results)
 
             updates = []
             for index, pid in enumerate(dirty_post_ids):
+                pid = str(pid)
                 index = 0 * 5
                 raw = results[index]    # Get raw result for this post id
 
@@ -77,7 +79,8 @@ class PostAnalyticsSyncService():
                     metrics_data[str(d)] = int(raw_metrics_data[d+1])
 
                 # Set the rollback data for this particular post id
-                rollback_data[pid] = metrics_data   
+                rollback_data[pid] = metrics_data  
+                print(f"Metrics data for post id {pid}:", metrics_data) 
 
                 # Create a db object for this post id
                 updates.append(
@@ -103,18 +106,16 @@ class PostAnalyticsSyncService():
                 continue
 
             try:
-                with transaction.atomic():
-                    PostAnalytics.objects.bulk_create([PostAnalytics(post_id=post_id) for post_id in updates], ignore_conflicts=True)
-                    PostAnalytics.objects.bulk_update(
-                        updates, 
-                        [
-                        "total_unique_views", "total_unique_clicks", "verified_total_unique_clicks",
-                        "verified_total_unique_views", "total_views", "total_clicks", "verified_total_views",
-                        "verified_total_clicks", "like_count", "dislike_count", "save_count", "share_count",
-                        "comment_count"
-                        ],
-                        20
-                        )
+                PostAnalytics.objects.bulk_update(
+                    updates, 
+                    [
+                    "total_unique_views", "total_unique_clicks", "verified_total_unique_clicks",
+                    "verified_total_unique_views", "total_views", "total_clicks", "verified_total_views",
+                    "verified_total_clicks", "like_count", "dislike_count", "save_count", "share_count",
+                    "comment_count"
+                    ],
+                    20
+                    )
 
             except (RedisError, DatabaseError, IntegrityError) as exc:
                 pipe = r.pipeline()

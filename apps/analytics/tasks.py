@@ -8,10 +8,13 @@ from .services.increment_service import IncrementService
 @shared_task(bind=True, retry_backoff=3, retry_backoff_max=100, retry_jitter=True, max_retries=3)
 def sync_post_metrics_from_redis_to_db_task(self):
     try: 
+        print("Syncing post metrics from redis to db")
         PostAnalyticsSyncService().sync_post_metrics_to_db()
+        print("Syncing post metrics from redis to db completed")
         return True
 
     except Exception as exc: 
+        print(f"Error in sync_post_metrics_from_redis_to_db_task: {exc}")
 
         retries_left = self.max_retries - self.request.retries # type: ignore
         # logger.info(f"Retrying.....")

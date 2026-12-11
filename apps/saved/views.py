@@ -50,9 +50,9 @@ class SaveDeletePostView(APIView):
 
 class ViewSavedPostsView(APIView):
 
-    def post(self, request, *args, **kwargs):
+    def get(self, request, *args, **kwargs):
 
-        result, error = SavePostService().view_saved_posts(request, self, request.current_user)
+        result, error = SavePostService().view_saved_posts(request, self, request.user)
 
         if error:
             return api_error_response_handler.error(

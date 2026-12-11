@@ -58,7 +58,7 @@ class DailySiteAnalytics(BaseModel):
 
 
 class RawEventFallback(BaseModel):
-    batch_id = models.CharField(unique=True)
+    batch_id = models.CharField(max_length=36, unique=True)
     payload = models.JSONField()
     client_timestamp = models.DateTimeField()
     date_created = models.DateTimeField(default=timezone.now)

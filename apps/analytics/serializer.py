@@ -3,10 +3,10 @@ from apps.analytics.models import CommentAnalytics, DailySiteAnalytics, PostAnal
 
 
 class IngestionSerializer(serializers.Serializer):
-    batch_id = serializers.UUIDField()
-    client_timestamp = serializers.DateTimeField()
-    views = serializers.ListField(child=serializers.UUIDField(), allow_empty=True, max_length=50)
-    clicks = serializers.ListField(child=serializers.UUIDField(), allow_empty=True, max_length=50)
+    batch_id = serializers.CharField(max_length=36)
+    time_sent = serializers.DateTimeField(required=False, default=None)
+    views = serializers.ListField(child=serializers.CharField(max_length=36), allow_empty=True, max_length=50)
+    clicks = serializers.ListField(child=serializers.CharField(max_length=36), allow_empty=True, max_length=50)
 
 
     def validate(self, data):

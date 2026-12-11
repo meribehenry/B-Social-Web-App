@@ -15,15 +15,15 @@ class SavePostService():
 
 
     def save_post(self, post_id, current_user):
-        post = PostService().get_post_model().objects.filter(id=post_id).filter()
+        post = PostService().get_post_model().objects.filter(id=post_id).first()
 
         if not post:
-            return self.service_response_builder.not_found_error("Post not found"), self.result
+            return self.result, self.service_response_builder.not_found_error("Post not found")
 
         _, created = SavedPost.objects.get_or_create(post=post, user=current_user)
 
         if not created:
-            return self.service_response_builder.conflict_error("Already saved this post"), self.result
+            return self.result, self.service_response_builder.conflict_error("Already saved this post") 
 
         self.result = self.service_response_builder.result(
             message="Post saved successfully",
@@ -43,9 +43,9 @@ class SavePostService():
         serializer = get_saved_post_serializer()
 
         if page is not None:
-            data = serializer(page).data
+            data = serializer(page, many=True).data
         else:
-            data = serializer(saved_posts)
+            data = serializer(saved_posts, many=True).data
 
         self.result = self.service_response_builder.result(
             data={"saved_posts": data},
@@ -56,19 +56,19 @@ class SavePostService():
 
 
     def delete_saved_post(self, post_id, current_user):
-        post = PostService().get_post_model().objects.filter(id=post_id).filter()
-        
+        post = PostService().get_post_model().objects.filter(id=post_id).first()
+
         if not post:
-            return self.service_response_builder.not_found_error("Post not found"), self.result
+            return self.result, self.service_response_builder.not_found_error("Post not found")
 
         saved_post = SavedPost.objects.filter(post=post, user=current_user).first()
 
         if not saved_post:
-            return self.service_response_builder.not_found_error("This post was not saved"), self.result
+            return self.result, self.service_response_builder.not_found_error("This post was not saved")
 
         saved_post.delete()
 
-        return self.service_response_builder.result(message="Post deleted successfully"), self.error
+        return self.service_response_builder.result(message="Post removed successfully"), self.error
 
         
         

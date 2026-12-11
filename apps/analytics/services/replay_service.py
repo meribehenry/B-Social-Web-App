@@ -13,7 +13,7 @@ r = get_analytics_redis_client()
 
 REPLAY_LUA_SCRIPT = """
 
-    local batch_dedup = KEYS(1)
+    local batch_dedup = KEYS[1]
 
     if redis.call('EXISTS', batch_dedup) == 1 then
         return 0
@@ -21,9 +21,9 @@ REPLAY_LUA_SCRIPT = """
 
     redis.call('SET', batch_dedup, 1, "EX", 86400)
 
-    local operations = cjson.decode(ARGS(1))
+    local operations = cjson.decode(ARGV[1])
 
-    for op in operations:
+    for op in operations do
         if op.type == "hincrby" then
             redis.call("HINCRBY", op.key, op.field, op.count)
         
@@ -32,10 +32,12 @@ REPLAY_LUA_SCRIPT = """
         end
     end
 
-    local dirty_post_info = cjson.decode(ARGS(2))
+    local dirty_post_info = cjson.decode(ARGV[2])
 
-    if #dirty_post_ids > 0 then
-        redis.call("SADD", dirty_post_info.key, unpack(dirty_post_info.ids))
+    local dirty_post_ids = dirty_post_info.ids
+    if dirty_post_ids > 0 then
+        redis.call("SADD", dirty_post_info.key, unpack(dirty_post_ids))
+    end
 
     return 1
 
@@ -177,7 +179,7 @@ class PostAnalyticsIngestionReplayService():
                             )
 
                 batch_dedup_key = f"fallback:replayed:{b.id}"   # Create the deduplication key
-                r.eval(REPLAY_LUA_SCRIPT, 1, batch_dedup_key, json.dumps(operations), json.dumps({"key": "analytics:dirty_post_ids", "ids":verified_post_ids}))
+                r.eval(REPLAY_LUA_SCRIPT, 1, batch_dedup_key, json.dumps(operations), json.dumps({"key": "analytics:dirty_post_ids", "ids":list(verified_post_ids)}))
                 replayed_batch_ids.append(str(b.id))
 
 

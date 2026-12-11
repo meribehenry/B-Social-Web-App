@@ -62,7 +62,11 @@ class BSocialTokenRefreshSerializer(TokenRefreshSerializer):
             raise AuthenticationFailed("This refresh token has been revoked.")
 
         # SimpleJWT now performs its normal refresh flow.
-        return super().validate(data)
+        data = super().validate(data)
+
+        data["user_id"] = refresh["user_id"]
+
+        return data
 
 
 class VerifyOTPSerializer(serializers.Serializer):

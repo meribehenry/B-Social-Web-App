@@ -1,4 +1,5 @@
 from collections import Counter
+from datetime import datetime, timezone
 from redis.exceptions import RedisError
 from rest_framework import status
 from apps.analytics.models import RawEventFallback
@@ -30,16 +31,19 @@ class IngestionService():
 
         batch_id, client_timestamp, views, clicks = (
             serializer.validated_data.get("batch_id"),
-            serializer.validated_data.get("time_sent"),
+            serializer.validated_data.get("time_sent", datetime.now(timezone.utc)),
             serializer.validated_data.get("views"),
             serializer.validated_data.get("clicks")
         )
-        
+        client_timestamp = datetime.now(timezone.utc) if client_timestamp is None else client_timestamp
         views, clicks = Counter(views), Counter(clicks)
         unverified_post_ids = set(views.keys() | clicks.keys())    # Unverified post ids
 
         # Get the correct post ids from db by checking if any
-        verified_post_ids= set(PostService().get_post_model().objects.only("id").filter(id__in=unverified_post_ids).values_list("id", flat=True))
+        verified_post_ids= set(PostService().get_post_model().objects.exclude(author_id=request.user.id).filter(
+            id__in=unverified_post_ids).values_list("id", flat=True))
+        # verified_post_ids= set(PostService().get_post_model().objects.only("id").filter(id__in=unverified_post_ids).values_list("id", "author_id"))
+
         
         if not verified_post_ids:
             return self.result, self.error
@@ -80,15 +84,17 @@ class IngestionService():
 
 
         except RedisError:
-            RawEventFallback.objects.create(
-                batch_id=batch_id,
-                payload={
-                    "views":views,
-                    "clicks":clicks,
-                    "actor_id": user_id,
-                    "is_verified": is_verified,
-                },
-                client_timestamp = client_timestamp
+            RawEventFallback.objects.get_or_create(
+                batch_id=batch_id, 
+                defaults={
+                    "payload":{
+                        "views":views,
+                        "clicks":clicks,
+                        "actor_id": user_id,
+                        "is_verified": is_verified,
+                    },
+                    "client_timestamp": client_timestamp
+                }
             )
 
         self.result = self.service_response_builder.result(

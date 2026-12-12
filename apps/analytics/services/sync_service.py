@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta
 from django.contrib.auth import get_user_model
-from django.db import DatabaseError, transaction, IntegrityError
+from django.db import DatabaseError, IntegrityError
 from django.db.models import F
 from redis.exceptions import RedisError
 from apps.analytics.models import CommentAnalytics, DailySiteAnalytics, PostAnalytics
@@ -16,10 +16,10 @@ SYNC_POST_LUA_SCRIPT = """
     redis.call("DEL", hash_map_key)
      
     
-    local total_unique_views = redis.call("PCOUNT", KEYS[2])
-    local verified_total_unique_views = redis.call("PCOUNT", KEYS[3])
-    local total_unique_clicks = redis.call("PCOUNT", KEYS[4])
-    local verified_total_unique_clicks = redis.call("PCOUNT", KEYS[5])
+    local total_unique_views = redis.call("PFCOUNT", KEYS[2])
+    local verified_total_unique_views = redis.call("PFCOUNT", KEYS[3])
+    local total_unique_clicks = redis.call("PFCOUNT", KEYS[4])
+    local verified_total_unique_clicks = redis.call("PFCOUNT", KEYS[5])
 
     return {hash_map_data, total_unique_views, verified_total_unique_views, total_unique_clicks, verified_total_unique_clicks}
 
@@ -42,26 +42,31 @@ class PostAnalyticsSyncService():
             if not dirty_post_ids:
                 return None
 
+            dirty_post_ids = [pid.decode("utf-8") if isinstance(pid, bytes) else str(pid) for pid in dirty_post_ids]
             pipe = r.pipeline()
 
             for uid in dirty_post_ids:
-                uid = str(uid)
 
-                pipe.eval(SYNC_POST_LUA_SCRIPT, 1, [
-                    f"post:{uid}:metrics"
+                pipe.eval(SYNC_POST_LUA_SCRIPT, 5, 
+                    f"post:{uid}:metrics",
                     f"post:{uid}:total_unique_views",
                     f"post:{uid}:verified_total_unique_views",
                     f"post:{uid}:total_unique_clicks",
                     f"post:{uid}:verified_total_unique_clicks"
-                ])
+                )
 
             results = pipe.execute()    # List of lists e.g [[list, int, int, int, int], [....], ...]
+            
             rollback_data = {}
             print("Results from redis:", results)
 
+            analytics_pk_map = {
+                str(puid): pk 
+                for puid, pk in PostAnalytics.objects.filter(post_id__in=dirty_post_ids).values_list("post_id", "pk")
+            }
+
             updates = []
             for index, pid in enumerate(dirty_post_ids):
-                pid = str(pid)
                 index = 0 * 5
                 raw = results[index]    # Get raw result for this post id
 
@@ -76,32 +81,37 @@ class PostAnalyticsSyncService():
 
                 metrics_data = {}
                 for d in range(0, len(raw_metrics_data), 2):
-                    metrics_data[str(d)] = int(raw_metrics_data[d+1])
+                    metrics_data[raw_metrics_data[d].decode("utf-8")] = int(raw_metrics_data[d+1].decode("utf-8"))
 
                 # Set the rollback data for this particular post id
                 rollback_data[pid] = metrics_data  
                 print(f"Metrics data for post id {pid}:", metrics_data) 
+                print(f"Post {pid}: {total_unique_views}, {total_unique_clicks}, {verified_total_unique_views}, {verified_total_unique_clicks}")
+
 
                 # Create a db object for this post id
                 updates.append(
                         PostAnalytics(
+                        pk=analytics_pk_map.get(pid),
                         post_id=pid,
                         total_unique_views=total_unique_views,
                         total_unique_clicks=total_unique_clicks,
                         verified_total_unique_clicks=verified_total_unique_clicks,
                         verified_total_unique_views=verified_total_unique_views,
-                        total_views=F("total_views") + metrics_data.get("total_views"),
-                        total_clicks=F("total_clicks") + metrics_data.get("total_clicks"),
-                        verified_total_views=F("verified_total_views") + metrics_data.get("verified_total_views"),
-                        verified_total_clicks=F("verified_total_clicks") + metrics_data.get("verified_total_clicks"),
-                        like_count=F("like_count") + metrics_data.get("like_count"),
-                        dislike_count=F("dislike_count") + metrics_data.get("dislike_count"),
-                        save_count=F("save_count") + metrics_data.get("save_count"),
-                        share_count=F("share_count") + metrics_data.get("share_count"),
-                        comment_count=F("comment_count") + metrics_data.get("comment_count") 
+                        total_views=F("total_views") + metrics_data.get("total_views", 0),
+                        total_clicks=F("total_clicks") + metrics_data.get("total_clicks", 0),
+                        verified_total_views=F("verified_total_views") + metrics_data.get("verified_total_views", 0),
+                        verified_total_clicks=F("verified_total_clicks") + metrics_data.get("verified_total_clicks", 0),
+                        like_count=F("like_count") + metrics_data.get("like_count", 0),
+                        dislike_count=F("dislike_count") + metrics_data.get("dislike_count", 0),
+                        save_count=F("save_count") + metrics_data.get("save_count", 0),
+                        share_count=F("share_count") + metrics_data.get("share_count", 0),
+                        comment_count=F("comment_count") + metrics_data.get("comment_count", 0),
+                        date_updated=datetime.now()
                     )
                 )
-
+            print(updates)
+            print(analytics_pk_map)
             if not updates:
                 continue
 
@@ -117,7 +127,7 @@ class PostAnalyticsSyncService():
                     20
                     )
 
-            except (RedisError, DatabaseError, IntegrityError) as exc:
+            except (RedisError, DatabaseError, IntegrityError, Exception) as exc:
                 pipe = r.pipeline()
 
                 for pid, data in rollback_data.items():
@@ -162,7 +172,7 @@ class CommmentAnalyticsSyncService():
             pipe = r.pipeline()
 
             for uid in dirty_comment_ids:
-                uid = str(uid)
+                uid = uid.decode('utf-8') if isinstance(uid, bytes) else str(uid)
 
                 pipe.eval(SYNC_COMMENT_LUA_SCRIPT, 1, f"comment:{uid}:metrics")
 
@@ -177,7 +187,7 @@ class CommmentAnalyticsSyncService():
 
                 metrics_data = {}
                 for d in range(0, len(raw_metrics_data), 2):
-                    metrics_data[str(d)] = int(raw_metrics_data[d+1])
+                    metrics_data[raw_metrics_data[d].decode("utf-8")] = int(raw_metrics_data[d+1])
                     
                 rollback_data[cid] = metrics_data
 
@@ -194,18 +204,16 @@ class CommmentAnalyticsSyncService():
                 continue
 
             try:
-                with transaction.atomic():
-                    CommentAnalytics.objects.bulk_create([CommentAnalytics(comment_id=comment_id) for comment_id in updates], ignore_conflicts=True)
-                    CommentAnalytics.objects.bulk_update(
-                        updates, 
-                        [
-                            "like_count", 
-                            "dislike_count", 
-                            "share_count", 
-                            "reply_count"
-                        ],
-                        20
-                    )
+                CommentAnalytics.objects.bulk_update(
+                    updates, 
+                    [
+                        "like_count", 
+                        "dislike_count", 
+                        "share_count", 
+                        "reply_count"
+                    ],
+                    20
+                )
 
             except (RedisError, DatabaseError, IntegrityError) as exc:
                 pipe = r.pipeline()
@@ -251,20 +259,18 @@ class DailySiteAnalyticsSyncService():
             new_users_count = User.objects.filter(email_verified=True, date_joined=yesterday).count()
             total_users_count = User.objects.filter(email_verified=True, date_joined__lte=yesterday).count()
 
-
-            with transaction.atomic():
                 
-                DailySiteAnalytics.objects.get_or_create(
-                        date=yesterday.strftime("%d-%m-%Y"),
-                        defaults={
-                            "total_unique_visits": int(results[0]),
-                            "daily_unique_visits": int(results[1]),
-                            "dau": dau,
-                            "mau": mau,
-                            "new_users": new_users_count,
-                            "total_users":total_users_count,
-                        }
-                    )
+            DailySiteAnalytics.objects.get_or_create(
+                    date=yesterday.strftime("%d-%m-%Y"),
+                    defaults={
+                        "total_unique_visits": int(results[0]),
+                        "daily_unique_visits": int(results[1]),
+                        "dau": dau,
+                        "mau": mau,
+                        "new_users": new_users_count,
+                        "total_users":total_users_count,
+                    }
+                )
 
             
         except (RedisError, DatabaseError, IntegrityError) as exc:

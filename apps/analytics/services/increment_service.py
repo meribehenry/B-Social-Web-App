@@ -48,7 +48,7 @@ class IncrementService():
             field = f"{field_to_increment}_count"
             dirty_ids = f"analytics:dirty_{metrics_type}_ids"
 
-            r.eval(INCREMENT_LUA_SCRIPT, 3, [metric_key, dirty_ids, idempotency_key, field, count, uid, 21600])
+            r.eval(INCREMENT_LUA_SCRIPT, 3, *[metric_key, dirty_ids, idempotency_key, field, count, uid, 21600])
 
         except RedisError as exc:
             raise exc

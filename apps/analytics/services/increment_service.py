@@ -4,20 +4,21 @@ from core.clients.redis_client import get_analytics_redis_client
 
 INCREMENT_LUA_SCRIPT = """
 
-    local metric_ key = KEYS(1)
-    local dirty_ids_key = KEYS(2)
-    local idempotency_key = KEYS(3)
+    local metric_key = KEYS[1]
+    local dirty_ids_key = KEYS[2]
+    local idempotency_key = KEYS[3]
 
     if redis.call("EXISTS", idempotency_key) == 1 then
         return 0
+    end
     
-    local field = ARGS(1)
-    local count = ARGS(2)
-    local id = ARGS(3)
-    local ttl = ARGS(4)
+    local field = ARGV[1]
+    local count = ARGV[2]
+    local id = ARGV[3]
+    local ttl = ARGV[4]
 
 
-    redis.call("SET", idempotency, 1, "EX", ttl)
+    redis.call("SET", idempotency_key, 1, "EX", ttl)
     redis.call("HINCRBY", metric_key, field, count)
     redis.call("SADD", dirty_ids_key, id)
 

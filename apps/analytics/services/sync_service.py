@@ -36,13 +36,14 @@ class PostAnalyticsSyncService():
         r = get_analytics_redis_client()
 
         for _ in range(25):
-
+            
             dirty_post_ids = r.spop("analytics:dirty_post_ids", 20) # type:ignore
 
             if not dirty_post_ids:
                 return None
 
             dirty_post_ids = [pid.decode("utf-8") if isinstance(pid, bytes) else str(pid) for pid in dirty_post_ids]
+
             pipe = r.pipeline()
 
             for uid in dirty_post_ids:
@@ -58,24 +59,22 @@ class PostAnalyticsSyncService():
             results = pipe.execute()    # List of lists e.g [[list, int, int, int, int], [....], ...]
             
             rollback_data = {}
-            print("Results from redis:", results)
 
-            analytics_pk_map = {
+            post_analytics_pk_map = {
                 str(puid): pk 
                 for puid, pk in PostAnalytics.objects.filter(post_id__in=dirty_post_ids).values_list("post_id", "pk")
             }
 
             updates = []
             for index, pid in enumerate(dirty_post_ids):
-                index = 0 * 5
                 raw = results[index]    # Get raw result for this post id
 
-                raw_metrics_data = raw[index]   # Get the hash map data
-                total_unique_views = int(raw[index + 1])
-                verified_total_unique_views = int(raw[index + 2])
-                total_unique_clicks = int(raw[index + 3])
-                verified_total_unique_clicks = int(raw[index + 4])
-                
+                raw_metrics_data = raw[0]   # Get the hash map data
+                total_unique_views = int(raw[1])
+                verified_total_unique_views = int(raw[2])
+                total_unique_clicks = int(raw[3])
+                verified_total_unique_clicks = int(raw[4])
+
                 # Convert the hash map data from a list to python dictionary
                 # E.G: [b'like_count',  b'12', b'save_count', b'3', .....] to {"like_count": 12, "save_count": 3, ....}
 
@@ -85,14 +84,11 @@ class PostAnalyticsSyncService():
 
                 # Set the rollback data for this particular post id
                 rollback_data[pid] = metrics_data  
-                print(f"Metrics data for post id {pid}:", metrics_data) 
-                print(f"Post {pid}: {total_unique_views}, {total_unique_clicks}, {verified_total_unique_views}, {verified_total_unique_clicks}")
-
-
+                
                 # Create a db object for this post id
                 updates.append(
                         PostAnalytics(
-                        pk=analytics_pk_map.get(pid),
+                        pk=post_analytics_pk_map.get(pid),
                         post_id=pid,
                         total_unique_views=total_unique_views,
                         total_unique_clicks=total_unique_clicks,
@@ -110,12 +106,12 @@ class PostAnalyticsSyncService():
                         date_updated=datetime.now()
                     )
                 )
-            print(updates)
-            print(analytics_pk_map)
+
             if not updates:
                 continue
 
             try:
+
                 PostAnalytics.objects.bulk_update(
                     updates, 
                     [
@@ -126,8 +122,9 @@ class PostAnalyticsSyncService():
                     ],
                     20
                     )
+                
 
-            except (RedisError, DatabaseError, IntegrityError, Exception) as exc:
+            except (DatabaseError, IntegrityError, Exception) as exc:
                 pipe = r.pipeline()
 
                 for pid, data in rollback_data.items():
@@ -153,7 +150,7 @@ SYNC_COMMENT_LUA_SCRIPT = """
 
 """
 
-class CommmentAnalyticsSyncService():
+class CommentAnalyticsSyncService():
     """
     This handles syncing comment metrics from redis to db
     """
@@ -169,16 +166,21 @@ class CommmentAnalyticsSyncService():
             if not dirty_comment_ids:
                 return None
 
+            dirty_comment_ids = [cid.decode("utf-8") if isinstance(cid, bytes) else str(cid) for cid in dirty_comment_ids]
             pipe = r.pipeline()
 
             for uid in dirty_comment_ids:
-                uid = uid.decode('utf-8') if isinstance(uid, bytes) else str(uid)
-
                 pipe.eval(SYNC_COMMENT_LUA_SCRIPT, 1, f"comment:{uid}:metrics")
 
 
             results = pipe.execute()
             rollback_data = {}
+
+            print(f"Dirty comment ids: {dirty_comment_ids}, results: {results}")
+            comment_analytics_pk_map = {
+                str(cuid): pk
+                for cuid, pk in CommentAnalytics.objects.filter(comment_id__in=dirty_comment_ids).values_list("comment_id", "pk")
+            }
 
             updates = []
             for index, cid in enumerate(dirty_comment_ids):
@@ -190,9 +192,13 @@ class CommmentAnalyticsSyncService():
                     metrics_data[raw_metrics_data[d].decode("utf-8")] = int(raw_metrics_data[d+1])
                     
                 rollback_data[cid] = metrics_data
+                print(f"Metrics data for {cid}: {metrics_data}")
+                print(f"Comment analytics pk map: {comment_analytics_pk_map}")
 
                 updates.append(
                         CommentAnalytics(
+                        pk=comment_analytics_pk_map.get(cid),
+                        comment_id=cid,
                         like_count=F("like_count") + metrics_data.get("like_count"),
                         dislike_count=F("dislike_count") + metrics_data.get("dislike_count"),
                         share_count=F("share_count") + metrics_data.get("share_count"),
@@ -215,7 +221,7 @@ class CommmentAnalyticsSyncService():
                     20
                 )
 
-            except (RedisError, DatabaseError, IntegrityError) as exc:
+            except (DatabaseError, IntegrityError, Exception) as exc:
                 pipe = r.pipeline()
 
                 for cid, data in rollback_data.items():
@@ -232,7 +238,7 @@ class CommmentAnalyticsSyncService():
 
 class DailySiteAnalyticsSyncService():
     """
-    This handles syncing comment metrics from redis to db
+    This handles syncing daily site metrics from redis to db
     """
 
 

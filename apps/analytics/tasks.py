@@ -1,6 +1,6 @@
 from celery import shared_task
 from apps.analytics.services.replay_service import PostAnalyticsIngestionReplayService
-from .services.sync_service import CommmentAnalyticsSyncService, DailySiteAnalyticsSyncService, PostAnalyticsSyncService
+from .services.sync_service import CommentAnalyticsSyncService, DailySiteAnalyticsSyncService, PostAnalyticsSyncService
 from .services.increment_service import IncrementService
 
 
@@ -25,7 +25,7 @@ def sync_post_metrics_from_redis_to_db_task(self):
 @shared_task(bind=True, retry_backoff=3, retry_backoff_max=100, retry_jitter=True, max_retries=3)
 def sync_comment_metrics_from_redis_to_db_task(self):
     try: 
-        CommmentAnalyticsSyncService().sync_comment_metrics_to_db()
+        CommentAnalyticsSyncService().sync_comment_metrics_to_db()
         return True
 
     except Exception as exc: 

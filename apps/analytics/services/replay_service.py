@@ -66,7 +66,7 @@ class PostAnalyticsIngestionReplayService():
                 views_count = Counter(b.payload.get("views"))
                 clicks_count = Counter(b.payload.get("count"))
                 is_verified = b.payload.get("is_verified")
-                actor_id = b.payload.get("actor_id")
+                actor_id = b.payload.get("actor_id").split(":")[-1] if b.payload.get("actor_id") else None
                 
 
                 unverified_post_ids = set(views_count.keys() | clicks_count.keys())    # Unverified post ids

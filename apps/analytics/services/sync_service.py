@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from django.contrib.auth import get_user_model
 from django.db import DatabaseError, IntegrityError
 from django.db.models import F
@@ -246,13 +246,13 @@ class DailySiteAnalyticsSyncService():
             r = get_analytics_redis_client()
             pipe = r.pipeline()
 
-            yesterday = datetime.today() - timedelta(days=1)
-            last_month = datetime.today() - timedelta(days=30)
+            yesterday = datetime.today().astimezone(timezone.utc) - timedelta(days=1)
+            last_month = datetime.today().astimezone(timezone.utc) - timedelta(days=30)
 
 
             pipe.pfcount("unique_visits:all_time")
-            pipe.pfcount(f"unique_visits:today:{yesterday.strftime("%d-%m-%Y")}")
-            pipe.expire(f"unique_visits:today:{yesterday.strftime("%d-%m-%Y")}", timedelta(days=3))
+            pipe.pfcount(f"unique_visits:today:{yesterday.strftime('%d-%m-%Y')}")
+            pipe.expire(f"unique_visits:today:{yesterday.strftime('%d-%m-%Y')}", timedelta(days=3))
             
             results = pipe.execute()
 
@@ -264,7 +264,7 @@ class DailySiteAnalyticsSyncService():
 
                 
             DailySiteAnalytics.objects.get_or_create(
-                    date=yesterday.strftime("%d-%m-%Y"),
+                    date=yesterday,
                     defaults={
                         "total_unique_visits": int(results[0]),
                         "daily_unique_visits": int(results[1]),

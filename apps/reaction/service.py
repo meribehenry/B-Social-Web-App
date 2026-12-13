@@ -209,7 +209,7 @@ class CommentReplyReactionService():
             return self.result, self.error 
 
         comment_reaction.delete()
-        increment_metrics_task.delay(str(comment.id), "comment", comment_reaction.reaction_type, str(uuid.uuid4()), count=1)
+        increment_metrics_task.delay(str(comment.id), "comment", comment_reaction.reaction_type, str(uuid.uuid4()), count=-1)
 
         
         self.result = self.service_response_builder.result("Reaction removed")

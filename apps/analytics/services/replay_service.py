@@ -15,33 +15,30 @@ REPLAY_LUA_SCRIPT = """
 
     local batch_dedup = KEYS[1]
 
-    if redis.call('EXISTS', batch_dedup) == 1 then
+    if not redis.call("SET", batch_dedup, 1, "NX", "EX", 86400) then
         return 0
     end
 
-    redis.call('SET', batch_dedup, 1, "EX", 86400)
-
     local operations = cjson.decode(ARGV[1])
 
-    for op in operations do
+    for _, op in ipairs(operations) do
         if op.type == "hincrby" then
-            redis.call("HINCRBY", op.key, op.field, op.count)
-        
+            redis.call("HINCRBY", op.key, op.field, tonumber(op.count))
         elseif op.type == "pfadd" then
             redis.call("PFADD", op.key, op.member)
         end
     end
 
     local dirty_post_info = cjson.decode(ARGV[2])
-
     local dirty_post_ids = dirty_post_info.ids
-    if dirty_post_ids > 0 then
+
+    if dirty_post_ids and #dirty_post_ids > 0 then
         redis.call("SADD", dirty_post_info.key, unpack(dirty_post_ids))
     end
 
     return 1
-
 """
+
 
 
 class PostAnalyticsIngestionReplayService():
@@ -63,20 +60,24 @@ class PostAnalyticsIngestionReplayService():
         try: 
   
             for b in pending_batches:
-                views_count = Counter(b.payload.get("views"))
-                clicks_count = Counter(b.payload.get("count"))
-                is_verified = b.payload.get("is_verified")
-                actor_id = b.payload.get("actor_id").split(":")[-1] if b.payload.get("actor_id") else None
-                
+                b_id = str(b.id)
 
+                views_count = b.payload.get("views_count")
+                clicks_count = b.payload.get("clicks_count")
+                is_verified = b.payload.get("is_verified")
+                actor_id = b.payload.get("actor_id").split(":")[-1]
+                
                 unverified_post_ids = set(views_count.keys() | clicks_count.keys())    # Unverified post ids
 
                 # Check if any of the post ids sent is available in the db
-                verified_post_ids = PostService().get_post_model().objects.only("id").filter(id__in=unverified_post_ids).values_list("id", flat=True)
-
+                if is_verified:
+                    verified_post_ids = PostService().get_post_model().objects.exclude(author_id=actor_id).filter(id__in=unverified_post_ids).values_list("id", flat=True)
+                else:
+                    verified_post_ids = PostService().get_post_model().objects.filter(id__in=unverified_post_ids).values_list("id", flat=True)
+                
                 # Skip batch if the post ids aren't in the backend and add the batch id to replayed_batch_ids
                 if not verified_post_ids:
-                    replayed_batch_ids.append(str(b.id))
+                    replayed_batch_ids.append(b_id)
                     continue
 
                 # Convert all the post id to string 
@@ -165,7 +166,7 @@ class PostAnalyticsIngestionReplayService():
                                 "type": "hincrby",
                                 "count": count,
                                 "key": f"post:{pid}:metrics",
-                                "field": "total_unique_clicks"
+                                "field": "verified_total_clicks"
                             }
                         )
 
@@ -178,10 +179,10 @@ class PostAnalyticsIngestionReplayService():
                                 }
                             )
 
-                batch_dedup_key = f"fallback:replayed:{b.id}"   # Create the deduplication key
+                batch_dedup_key = f"fallback:replayed:{b_id}"   # Create the deduplication key
                 r.eval(REPLAY_LUA_SCRIPT, 1, batch_dedup_key, json.dumps(operations), json.dumps({"key": "analytics:dirty_post_ids", "ids":list(verified_post_ids)}))
                 replayed_batch_ids.append(str(b.id))
-
+                print(operations)
 
                 if len(replayed_batch_ids) >= 20:
                     RawEventFallback.objects.filter(id__in=replayed_batch_ids).update(processed=True)

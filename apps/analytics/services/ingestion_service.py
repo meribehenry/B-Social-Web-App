@@ -36,12 +36,16 @@ class IngestionService():
             serializer.validated_data.get("clicks")
         )
         client_timestamp = datetime.now(timezone.utc) if client_timestamp is None else client_timestamp
-        views, clicks = Counter(views), Counter(clicks)
-        unverified_post_ids = set(views.keys() | clicks.keys())    # Unverified post ids
+        views_count, clicks_count = Counter(views), Counter(clicks)
+        unverified_post_ids = set(views_count.keys() | clicks_count.keys())    # Unverified post ids
 
         # Get the correct post ids from db by checking if any
-        verified_post_ids= set(PostService().get_post_model().objects.exclude(author_id=request.user.id).filter(
-            id__in=unverified_post_ids).values_list("id", flat=True))
+        verified_post_ids = set(PostService().get_post_model().objects.exclude(author_id=request.user.id).filter(
+            id__in=unverified_post_ids).values_list("id", flat=True)) if request.user.is_authenticated else set(
+                
+                PostService().get_post_model().objects.filter(
+                    id__in=unverified_post_ids).values_list("id", flat=True)
+                )
         # verified_post_ids= set(PostService().get_post_model().objects.only("id").filter(id__in=unverified_post_ids).values_list("id", "author_id"))
 
         
@@ -56,26 +60,26 @@ class IngestionService():
             pipe = r.pipeline(transaction=True)
 
 
-            for pid, count in views.items():
+            for pid, count in views_count.items():
                 if pid not in verified_post_ids:
                     continue
 
                 pipe.pfadd(f"post:{pid}:total_unique_views", user_id)
                 pipe.hincrby(f"post:{pid}:metrics", "total_views", count)
 
-                if is_verified is not None:
+                if is_verified:
                     pipe.pfadd(f"post:{pid}:verified_total_unique_views", user_id)
                     pipe.hincrby(f"post:{pid}:metrics", "verified_total_views", count)
                 
 
-            for pid, count in clicks.items():
+            for pid, count in clicks_count.items():
                 if pid not in verified_post_ids:
                     continue
 
                 pipe.pfadd(f"post:{pid}:total_unique_clicks", user_id)
                 pipe.hincrby(f"post:{pid}:metrics", "total_clicks", count)
 
-                if is_verified is not None:
+                if is_verified:
                     pipe.pfadd(f"post:{pid}:verified_total_unique_clicks", user_id)
                     pipe.hincrby(f"post:{pid}:metrics", "verified_total_clicks", count)
 
@@ -88,8 +92,8 @@ class IngestionService():
                 batch_id=batch_id, 
                 defaults={
                     "payload":{
-                        "views":views,
-                        "clicks":clicks,
+                        "views_count":views_count,
+                        "clicks_count":clicks_count,
                         "actor_id": user_id,
                         "is_verified": is_verified,
                     },

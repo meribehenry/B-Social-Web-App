@@ -52,7 +52,7 @@ class RecordSiteTrafficView(APIView):
 
 class PostAnalyticsView(APIView):
 
-    def get(self, request, args, **kwargs):
+    def get(self, request, *args, **kwargs):
         post_id = kwargs.get("pk")
         result, error = RetrieveAnalyticsService().view_post_analytics(post_id, request.user)
 

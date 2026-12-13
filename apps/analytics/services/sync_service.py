@@ -176,7 +176,6 @@ class CommentAnalyticsSyncService():
             results = pipe.execute()
             rollback_data = {}
 
-            print(f"Dirty comment ids: {dirty_comment_ids}, results: {results}")
             comment_analytics_pk_map = {
                 str(cuid): pk
                 for cuid, pk in CommentAnalytics.objects.filter(comment_id__in=dirty_comment_ids).values_list("comment_id", "pk")
@@ -192,17 +191,15 @@ class CommentAnalyticsSyncService():
                     metrics_data[raw_metrics_data[d].decode("utf-8")] = int(raw_metrics_data[d+1])
                     
                 rollback_data[cid] = metrics_data
-                print(f"Metrics data for {cid}: {metrics_data}")
-                print(f"Comment analytics pk map: {comment_analytics_pk_map}")
 
                 updates.append(
                         CommentAnalytics(
                         pk=comment_analytics_pk_map.get(cid),
                         comment_id=cid,
-                        like_count=F("like_count") + metrics_data.get("like_count"),
-                        dislike_count=F("dislike_count") + metrics_data.get("dislike_count"),
-                        share_count=F("share_count") + metrics_data.get("share_count"),
-                        reply_count=F("reply_count") + metrics_data.get("reply_count") 
+                        like_count=F("like_count") + metrics_data.get("like_count", 0),
+                        dislike_count=F("dislike_count") + metrics_data.get("dislike_count", 0),
+                        share_count=F("share_count") + metrics_data.get("share_count", 0),
+                        reply_count=F("reply_count") + metrics_data.get("reply_count", 0)
                     )
                 )
 

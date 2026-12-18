@@ -207,7 +207,6 @@ class PostService():
             message="Could not create post. Please try again"
             )
             logger.info("Could not create post")
-            raise exc
         
         return self.result, self.error
 
@@ -391,11 +390,6 @@ class PostService():
     def view_posts(self, request, current_view_instance):
         search_term = request.GET.get("search")
 
-        # 1. Base queryset with annotations - needed for ordering by likes_count
-        # queryset = Post.objects.select_related('author').annotate(
-        #     likes_count=Count('likes', distinct=True),
-        #     comments_count=Count('comments', distinct=True)
-        # )
 
         if search_term:
             User = get_user_model()
@@ -407,11 +401,11 @@ class PostService():
                 Q(posts__content__icontains=search_term) |
                 Q(posts__tags__name__icontains=search_term)
             ).distinct().prefetch_related(
-                Prefetch("posts", queryset=Post.objects.defer("batch_id").prefetch_related("tags" "medias").order_by("-date_created"), to_attr="user_posts")
+                Prefetch("posts", queryset=Post.objects.defer("batch_id").select_related("analytics").prefetch_related("medias").order_by("-date_created"), to_attr="user_posts")
                 ).select_related("profile")
 
         else:
-            queryset = Post.objects.defer("batch_id").select_related("author").prefetch_related("medias", "tags").all() 
+            queryset = Post.objects.defer("batch_id").select_related("author", "analytics").prefetch_related("medias")
 
             # Apply django-filter
             filterset = PostFilter(request.GET, queryset=queryset, request=request)

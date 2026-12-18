@@ -22,20 +22,30 @@ class CommentAuthorSerializer(serializers.ModelSerializer):
         model = get_user_model_class()
         fields = ["id", "username", "profile"]
 
+
 class CommentAnalyticsSerializer(serializers.ModelSerializer):
     pass
     class Meta:
         model = CommentAnalytics
         fields = ["like_count", "reply_count",  "share_count"]
 
+
 class CommentSerializer(serializers.ModelSerializer):
     author = CommentAuthorSerializer(read_only=True)
     analytics = CommentAnalyticsSerializer(read_only=True)
+    post_url = serializers.SerializerMethodField()
+    parent_url = serializers.SerializerMethodField()
 
     class Meta:
         model = Comment
-        fields = ["id", "content", "date_created", "date_edited", "is_edited", "author", "analytics"]
-        read_only_fields = ["id", "content", "date_created", "date_edited", "is_edited", "author", "analytics"]
+        fields = ["id", "content", "date_created", "date_edited", "is_edited", "author", "analytics", "post_id", "parent_id"]
+        read_only_fields = ["id", "content", "date_created", "date_edited", "is_edited", "author", "analytics", "post_id", "parent_id"]
+
+    def get_post_url(self, obj:Comment):
+        return f"/posts/{obj.post_id}"
+
+    def get_parent_url(self, obj:Comment):
+        return f"/posts/{obj.parent_id}"
 
 
 class CreateCommentSerializer(serializers.Serializer):

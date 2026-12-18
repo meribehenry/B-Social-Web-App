@@ -49,6 +49,10 @@ urlpatterns = [
     path(settings.BASE_URL + 'posts/<uuid:pk>/save', saved_view.SaveDeletePostView.as_view(), name="save-delete-post"),
     path(settings.BASE_URL + 'posts/<uuid:pk>/share', analytics_view.CountPostShareView.as_view(), name="count-post-share"),
     path(settings.BASE_URL + 'comments/<uuid:pk>/share', analytics_view.CountCommentShareView.as_view(), name="count-comment-share"),
+    path(settings.BASE_URL + 'reports/', include("apps.report.urls")),
+    path(settings.BASE_URL + 'moderation/', include("apps.moderation.urls")),
+
+
 ]
 
 

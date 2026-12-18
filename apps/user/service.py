@@ -131,6 +131,20 @@ class UserService():
         return self.result, self.error
 
 
+    def change_status(self, target_user, status, is_suspended=False, suspended_at=None, suspension_reason=None):
+
+        target_user.is_suspended = is_suspended
+        target_user.status = status
+        target_user.suspended_at = datetime.now(timezone.utc)
+        target_user.suspension_reason = suspension_reason
+        
+        target_user.save(update_fields=["status", "is_suspended", "suspended_at", "suspension_reason"])
+
+    def change_role(self, target_user, role):
+        target_user.role = role
+        target_user.save(update_fields=["role"])
+
+
 class ProfileService():
     def __init__(self) -> None:
         self.service_response_builder = ServiceResponseBuilder()

@@ -82,7 +82,7 @@ class EmailService():
             # raise Exception      
 
     
-    def send_email(self, email:str, values:dict, subject:str, template_name=None, html_content_to_add=None,):
+    def send_email(self, email:str, values:dict, subject:str, template_name:str|None=None, html_content_to_add:str|None=None,):
         html_content = ""
         if template_name:
             template = get_template(template_name)

@@ -53,27 +53,33 @@ class UserManager(BaseUserManager):
     
 
 class User(AbstractBaseUser, PermissionsMixin):
+
     id = models.UUIDField(
         primary_key=True,
         editable=False,
         default=uuid7
     )
+
     email = models.EmailField(unique=True)
     username = models.CharField(unique=True, null=False)
     gender = models.CharField(max_length=20, choices=[("male", "Male"), ("female", "Female")])
     email_verified = models.BooleanField(default=False)
     has_received_welcome_email = models.BooleanField(default=False)
     date_joined = models.DateTimeField(default=timezone.now, editable=False)
+
     status = models.CharField(default="pending_verification", choices=[
         ("pending_verification", "PENDING VERIFICATION"), 
         ("active", "ACTIVE"),
         ("suspended", "SUSPENDEND"),
         ("deleted", "DELETED")
         ])
+    
     role = models.CharField(default="user", choices=[("user", "User"), ("admin", "Admin"), ("moderator", "Moderator")])
     is_active = models.BooleanField(default=False)
     is_staff = models.BooleanField(default=False)
     last_active = models.DateField(null=True, blank=True, db_index=True, help_text="The last date the user was active on the platform")
+    suspended_at = models.DateTimeField(null=True, blank=True)
+    suspension_reason = models.TextField(blank=True)
 
     USERNAME_FIELD = 'email'
     REQUIRED_FIELDS = ['username']

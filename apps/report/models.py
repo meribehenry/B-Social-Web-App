@@ -1,11 +1,12 @@
 from django.db import models
+from core.model.base_model import BaseModel
 from django.conf import settings
 from django.utils import timezone
 
 
 
 
-class Report(models.Model):
+class Report(BaseModel):
     class ReportType(models.TextChoices):
         POST = "post", "Post"
         COMMENT = "comment", "Comment"
@@ -23,6 +24,8 @@ class Report(models.Model):
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
         related_name="submitted_reports",
+        null=True,
+        blank=True
     )
 
     report_type = models.CharField(max_length=15, default="pending", choices=ReportType.choices)

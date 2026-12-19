@@ -36,6 +36,7 @@ ALLOWED_HOSTS = []
 # Application definition
 
 INSTALLED_APPS = [
+    'apps.account.apps.AccountConfig',
     'apps.moderation.apps.ModerationConfig',
     'apps.feedback.apps.FeedbackConfig',
     'apps.report.apps.ReportConfig',
@@ -255,3 +256,5 @@ REDIS_RATE_LIMIT_URL = os.environ.get("REDIS_URL")
 CLOUDINARY_CLOUD_NAME=os.environ.get("CLOUDINARY_CLOUD_NAME")
 CLOUDINARY_API_KEY=os.environ.get("CLOUDINARY_API_KEY")
 CLOUDINARY_API_SECRET=os.environ.get("CLOUDINARY_API_SECRET")
+
+GEOIP_CITY = BASE_DIR/"geo_data"/"GeoLite2-City.mmdb"

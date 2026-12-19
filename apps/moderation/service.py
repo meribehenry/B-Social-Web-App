@@ -1,7 +1,6 @@
 from datetime import datetime, timezone
 from . import tasks as moderation_tasks
 from django.db import transaction
-from rest_framework import status
 from apps.comment.serializer import CommentSerializer
 from apps.comment.service import CommentReplyService
 from apps.moderation.serializer import ChangeRoleSerializer, ChangeStatusSerializer
@@ -10,9 +9,7 @@ from apps.post.service import PostService
 from apps.report.service import ReportService
 from apps.user.service import UserService
 from core.email_service import EmailService
-from core.pagination import DynamicCursorPagination
 from core.response import ServiceResponseBuilder
-from rest_framework.exceptions import PermissionDenied, ValidationError
 from django.contrib.auth import get_user_model
 
 

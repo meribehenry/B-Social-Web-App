@@ -3,7 +3,6 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 from datetime import timedelta
 from .models import Post
-import uuid
 import django_filters
 
 

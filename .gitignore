@@ -4,3 +4,4 @@ __pycache__
 migrations/
 db.sqlite3
 .pytest_cache/
+geo_data/

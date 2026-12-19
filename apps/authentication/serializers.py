@@ -1,6 +1,6 @@
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework_simplejwt.serializers import TokenRefreshSerializer
-from .services.refresh_token.service import is_refresh_token_revoked
+# from .services.refresh_token.service import is_refresh_token_revoked
 from rest_framework import serializers
 from django.contrib.auth import get_user_model
 import re
@@ -53,18 +53,29 @@ class RegistrationSerializer(serializers.Serializer):
 class BSocialTokenRefreshSerializer(TokenRefreshSerializer):
 
     def validate(self, data):
+        session_id, refresh_token_str = data["refresh_token_str"].split(".")
 
-        refresh = self.token_class(data["refresh"])
+        from apps.account.service import SessionService
 
-        jti = refresh["jti"]
+        if SessionService().check_if_revoked(session_id):
+            return AuthenticationFailed("This refresh token has been revoked.")
 
-        if is_refresh_token_revoked(jti):
-            raise AuthenticationFailed("This refresh token has been revoked.")
+        refresh_token = self.token_class(refresh_token_str)
+
+
+        """
+        This no long works B-social allows multiple device sign in and to track all of them we need to use sessions table.
+        So for faster lookup we add the revoked session id in a redis set.
+        """
+        # jti = refresh_token["jti"]
+
+        # if is_refresh_token_revoked(jti):
+        #     raise AuthenticationFailed("This refresh token has been revoked.")
 
         # SimpleJWT now performs its normal refresh flow.
         data = super().validate(data)
 
-        data["user_id"] = refresh["user_id"]
+        data["user_id"] = refresh_token["user_id"]
 
         return data
 

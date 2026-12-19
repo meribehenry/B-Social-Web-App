@@ -17,7 +17,7 @@ def get_refresh_revocation_key(jti: str) -> str:
 def revoke_refresh_token(token_string: str):
     logger.info(" Refresh token revocation starting....")
 
-    app_cache = get_app_redis_client()
+    # app_cache = get_app_redis_client()
 
     try:
         token = RefreshToken(token_string)  # Validating the refresh token
@@ -30,28 +30,28 @@ def revoke_refresh_token(token_string: str):
     token.blacklist()
     logger.info("Refresh token revoked")
 
-    # Calculate remaining lifetime of the refresh token in seconds.
-    expires_at = datetime.fromtimestamp(
-        token["exp"],
-        tz=timezone.utc,
-    )
+    # # Calculate remaining lifetime of the refresh token in seconds.
+    # expires_at = datetime.fromtimestamp(
+    #     token["exp"],
+    #     tz=timezone.utc,
+    # )
 
-    remaining_seconds = max(
-        int(
-            (
-                expires_at - datetime.now(timezone.utc)
-            ).total_seconds()
-        ),
-        1,
-    )
+    # remaining_seconds = max(
+    #     int(
+    #         (
+    #             expires_at - datetime.now(timezone.utc)
+    #         ).total_seconds()
+    #     ),
+    #     1,
+    # )
 
-    # Adding the refresh token jti to redis for fast lookup.
-    app_cache.set(
-        get_refresh_revocation_key(jti),
-        1,
-        ex=remaining_seconds, # Time to live 
-    )
-    logger.info("Revoked Refresh token jti added to redis for fast look up")
+    # # Adding the refresh token jti to redis for fast lookup.
+    # app_cache.set(
+    #     get_refresh_revocation_key(jti),
+    #     1,
+    #     ex=remaining_seconds, # Time to live 
+    # )
+    # logger.info("Revoked Refresh token jti added to redis for fast look up")
     return True
 
 

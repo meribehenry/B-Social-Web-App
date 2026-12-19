@@ -139,7 +139,7 @@ class BSocialAuthService():
         return self.result, self.error
 
 
-    def OTP_verification(self, data) -> tuple:
+    def OTP_verification(self, request, data) -> tuple:
         logger.info("OTP verification starting....")
         serializer = VerifyOTPSerializer(data=data)
         serializer.is_valid(raise_exception=True)
@@ -199,20 +199,23 @@ class BSocialAuthService():
             send_welcome_email.delay(email)
 
             # Create access and refresh token
-            refresh = RefreshToken.for_user(optimised_user)
-            access_token = str(refresh.access_token)
-            refresh_token = str(refresh)
+            refresh_token = RefreshToken.for_user(optimised_user)
+            access_token = str(refresh_token.access_token)
+            refresh_token_str = str(refresh_token)
 
             logger.info("Access and Refresh token created")
+
+            session = SessionService().create_session(optimised_user.id, optimised_user.email, request, refresh_token_str)
 
             self.result = self.service_response_builder.result(
                 message="Account verification completed", 
                 data= {
                     "access_token": access_token,
-                    "refresh_token": refresh_token,
+                    "refresh_token": f"{str(session.id)}.{refresh_token_str}",
                     "user": UserSerializer(optimised_user).data
                 }
             )
+            
         
         elif purpose == 'PASSWORD_RESET':
             # Generate temporary reset token handshake
@@ -277,7 +280,7 @@ class BSocialAuthService():
         return self.result, self.error
 
 
-    def login(self, data):
+    def login(self, request, data):
         logger.info("Logging in starting....")
         serializer = LoginSerializer(data=data)
         serializer.is_valid(raise_exception=True)
@@ -315,17 +318,19 @@ class BSocialAuthService():
                         "has_received_welcome_email"
                         ).select_related("profile").get(pk=user.id)
 
-        refresh = RefreshToken.for_user(optimised_user)
-        access_token = str(refresh.access_token)
-        refresh_token = str(refresh)
+        refresh_token = RefreshToken.for_user(optimised_user)
+        access_token = str(refresh_token.access_token)
+        refresh_token_str = str(refresh_token)
 
         logger.info("Access and Refresh token created")
+        session = SessionService().create_session(optimised_user.id, optimised_user.email, request, refresh_token_str)
+
 
         self.result = self.service_response_builder.result(
             message="Successfully logged in",
             data={
                 "access_token": access_token,
-                "refresh_token": refresh_token,
+                "refresh_token": f"{str(session.id)}.{refresh_token_str}",
                 "user": UserSerializer(optimised_user).data
             },
             status_code=status.HTTP_200_OK
@@ -415,18 +420,23 @@ class BSocialAuthService():
         return self.result, self.error
 
 
-    def logout(self, access_token, refresh_token):
+    def logout(self, access_token, refresh_token_str):
         logger.info("Logging out starting....")
 
         # Revoke refresh token.
-        if refresh_token:
+        if refresh_token_str:
+            session_id, refresh_token = refresh_token_str.split(".")
             r = revoke_refresh_token(refresh_token)
 
             if r == False:
                 self.error = self.service_response_builder.bad_request_error(message="Log out failed. Refresh token invalid")
                 logger.info("Log out failed. Refresh token invalid")
-        
+
                 return self.result, self.error
+            
+            from apps.account.service import SessionService
+            
+            SessionService().add_session_id_to_redis(session_id)
 
         # Revoke current access token.
         if access_token:

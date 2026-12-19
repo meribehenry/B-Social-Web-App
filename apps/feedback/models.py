@@ -1,8 +1,10 @@
 from django.db import models
 from django.conf import settings
+from core.model.base_model import BaseModel
 
 
-class Feedback(models.Model):
+
+class Feedback(BaseModel):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         null=True,

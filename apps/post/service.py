@@ -161,7 +161,6 @@ class PostService():
                     "analytics"
                     ).prefetch_related(
                         "medias", 
-                        "tags"
                         ).get(
                             pk=post.id
                             )
@@ -191,7 +190,6 @@ class PostService():
                     "analytics"
                     ).prefetch_related(
                         "medias", 
-                        "tags"
                         ).filter(idempotency_key=idempotency_key, author=current_user).first()
             if not post:
                 raise exc
@@ -214,7 +212,7 @@ class PostService():
 
     def edit_post(self, post_id, data, current_user):
         logger.info("Updating post....")
-        post = Post.objects.select_related("author").prefetch_related("medias", "tags").filter(id=post_id).first()
+        post = Post.objects.select_related("author", "analytics").prefetch_related("medias").filter(id=post_id).first()
     
         if not post:
             return self.post_not_found_result()
@@ -307,7 +305,16 @@ class PostService():
                         post_updated_fields.append("batch_id")
                         logger.info("Changed the post batch_id to to the new batch_id")
 
-                    old_post_medias = post.medias.all().values("public_id", "resource_type")
+                    query_dict = post.medias.all().values_list("public_id", "resource_type")
+                    
+                    for public_id, resource_type in query_dict:
+                        old_post_medias.append( 
+                            {
+                                "public_id": public_id, 
+                                "resource_type": resource_type
+                            }
+                        )
+
                     post.medias.all().delete()
                     logger.info("Deleted all the old post media if they existed")
 
@@ -401,7 +408,7 @@ class PostService():
                 Q(posts__content__icontains=search_term) |
                 Q(posts__tags__name__icontains=search_term)
             ).distinct().prefetch_related(
-                Prefetch("posts", queryset=Post.objects.defer("batch_id").select_related("analytics").prefetch_related("medias").order_by("-date_created"), to_attr="user_posts")
+                Prefetch("posts", queryset=Post.objects.defer("batch_id").select_related("author", "analytics").prefetch_related("medias").order_by("-date_created"), to_attr="user_posts")
                 ).select_related("profile")
 
         else:

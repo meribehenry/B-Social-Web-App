@@ -12,8 +12,8 @@ class DynamicCursorPagination(CursorPagination):
     page_size = 20
     page_size_query_param = "per_page"
     max_page_size = 50
-    ordering = '-created_at'  # default
-    ordering_fields = ['created_at']
+    ordering = '-date_created'  # default
+    ordering_fields = ['date_created']
 
 
     def get_ordering(self, request, queryset, view):

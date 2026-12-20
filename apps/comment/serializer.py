@@ -38,8 +38,8 @@ class CommentSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Comment
-        fields = ["id", "content", "date_created", "date_edited", "is_edited", "author", "analytics", "post_id", "parent_id"]
-        read_only_fields = ["id", "content", "date_created", "date_edited", "is_edited", "author", "analytics", "post_id", "parent_id"]
+        fields = ["id", "content", "date_created", "date_edited", "is_edited", "author", "analytics", "post_id", "parent_id", "post_url", "parent_url"]
+        read_only_fields = ["id", "content", "date_created", "date_edited", "is_edited", "author", "analytics", "post_id", "parent_id", "post_url", "parent_url"]
 
     def get_post_url(self, obj:Comment):
         return f"/posts/{obj.post_id}"

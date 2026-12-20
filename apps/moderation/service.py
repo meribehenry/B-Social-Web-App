@@ -1,9 +1,10 @@
 from datetime import datetime, timezone
-from . import tasks as moderation_tasks
+import json
+from .tasks import send_change_role_email_task, send_takedown_email_task, send_change_status_email_task
 from django.db import transaction
 from apps.comment.serializer import CommentSerializer
 from apps.comment.service import CommentReplyService
-from apps.moderation.serializer import ChangeRoleSerializer, ChangeStatusSerializer
+from apps.moderation.serializer import ChangeRoleSerializer, ChangeStatusSerializer, TakeDownSerializer
 from apps.post.serializer import PostSerializer
 from apps.post.service import PostService
 from apps.report.service import ReportService
@@ -32,7 +33,10 @@ class ModerationService():
     
 
     def takedown_post(self, post_id, current_user, report_id=None):
-        
+        serializer = TakeDownSerializer(data={"report_id": report_id})
+        serializer.is_valid(raise_exception=True)
+        report_id = serializer.validated_data.get("report_id", None)
+
         post = PostService().get_post_model().objects.select_related("author").prefetch_related("medias").filter(id=post_id).first()
 
         if not post:
@@ -58,10 +62,10 @@ class ModerationService():
                     report = Report.objects.filter(id=report_id).first()
 
                     if report:
-                        Report().mark_handled(current_user)
+                        report.mark_handled(current_user)
 
             # send takedown email
-            moderation_tasks.send_takedown_email_task.delay(post.author.email, "post", post_info, report.reason if report is not None else report) # type:ignore
+            send_takedown_email_task.delay(post.author.email, "post", post_info, report.reason if report is not None else report) # type:ignore
             self.result = self.service_response_builder.result(message="Post successfully removed")
 
 
@@ -70,8 +74,15 @@ class ModerationService():
             message="Could not takedown post. Please try again"
             )
 
+        return self.result, self.error
+
 
     def takedown_comment_or_reply(self, comment_id, current_user, report_id=None):
+        serializer = TakeDownSerializer(data={"report_id": report_id})
+        serializer.is_valid(raise_exception=True)
+        report_id = serializer.validated_data.get("report_id", None)
+        print(report_id)
+
         
         comment = CommentReplyService().get_comment_model().objects.filter(id=comment_id).first()
 
@@ -98,12 +109,13 @@ class ModerationService():
                 if report_id is not None:
                     Report = ReportService().get_report_model()
                     report = Report.objects.filter(id=report_id).first()
+                    print(report)
 
                     if report:
-                        Report().mark_handled(current_user)
+                        report.mark_handled(current_user)
 
             # send takedown email
-            moderation_tasks.send_takedown_email_task.delay(comment.author.email, name, comment_info, report.reason if report is not None else report) # type:ignore
+            send_takedown_email_task.delay(comment.author.email, name, comment_info, report.reason if report is not None else report) # type:ignore
 
             self.result = self.service_response_builder.result(message="Comment successfully removed")
 
@@ -116,31 +128,37 @@ class ModerationService():
 
     
     def change_user_status(self, user_id, current_user, data, report_id=None):
+        data["report_id"] = report_id
+
         serializer = ChangeStatusSerializer(data=data)
         serializer.is_valid(raise_exception=True)
         status = serializer.validated_data.get("status").lower()
+        report_id = serializer.validated_data.get("report_id", None)
+        print(serializer.validated_data)
+        print(report_id)
 
         user_to_suspend = User.objects.filter(id=user_id).first()
-
+        print(current_user.role, current_user.profile.display_name)
         if not user_to_suspend:
             return self.result, self.service_response_builder.not_found_error("User not found")
 
-        if current_user.role != "admin" or current_user.role != "moderator":
+        if current_user.role != "admin" and current_user.role != "moderator":
             return self.result, self.service_response_builder.forbidden_error("You do not have permission to perform this action")
 
-        if current_user.pk == user_to_suspend.pk:
+        if current_user.id == user_to_suspend.id:
             return self.result, self.service_response_builder.bad_request_error("You cannot change your own status.")
 
-        if current_user.role == "moderator"and user_to_suspend.role != "user":
+        if current_user.role == "moderator" and user_to_suspend.role != "user":
             return self.result, self.service_response_builder.forbidden_error(
                 "Moderators can only suspend or unsuspend regular users."
             )
 
-        if user_to_suspend.role == status:
-            return self.result, self.service_response_builder.validation_error("User already has this role")
+        if user_to_suspend.status == status:
+            return self.result, self.service_response_builder.validation_error("User already has this status")
 
         try:
             report = None
+            print("KKKKKk")
             with transaction.atomic():
 
                 if report_id is not None:
@@ -148,29 +166,31 @@ class ModerationService():
                     report = Report.objects.filter(id=report_id).first()
 
                     if report:
-                        Report().mark_handled(current_user)
+                        report.mark_handled(current_user)
+                        print("PPPRPRP")
 
                 if status == "suspended":
-                    
+                    print(report.reason if report is not None else None)
                     UserService().change_status(
                     user_to_suspend, 
                     status, 
-                    is_suspended=True,
+                    is_active=False,
                     suspended_at=datetime.now(timezone.utc),
                     suspension_reason=report.reason if report is not None else None
                     )
+                    print("kfkfkkf")
                 
                 else:
                     UserService().change_status(
                     user_to_suspend, 
                     status, 
-                    is_suspended=False,
+                    is_active=True,
                     suspended_at=None,
                     suspension_reason=None
                     )
 
                 # send suspend email
-                moderation_tasks.send_change_status_email_task().delay(user_to_suspend.email, status, report.reason if report is not None else report ) # type:ignore  
+                send_change_status_email_task.delay(user_to_suspend.email, status, report.reason if report is not None else report ) # type:ignore  
                 self.result = self.service_response_builder.result(message="Status successfully changed")
 
 
@@ -202,7 +222,7 @@ class ModerationService():
             return self.result, self.service_response_builder.validation_error("User already has this role")
 
         UserService().change_role(user_to_change, role)
-        moderation_tasks.send_change_status_email_task().delay(user_to_change.email, role) # type:ignore
+        send_change_role_email_task.delay(user_to_change.email, role) # type:ignore
 
         self.result = self.service_response_builder.result(message="Successfully change user role")
 
@@ -212,8 +232,9 @@ class ModerationService():
     def notify_resource_takedown(self, email:str, resource_type:str, resource_info:dict, reason:str|None=None):
         if resource_type not in {"post", "comment", "reply"}:
             raise ValueError("Invalid resource type. Can be either post, comment or reply")
+        
         resource_type = resource_type.lower()
-        template_name = f"moderation/templates/{resource_type}_takedown.html"
+        template_name = f"{resource_type}_takedown.html" if resource_type != "reply" else "comment_takedown.html"
         values = {
             resource_type: resource_info,
             "reason": reason
@@ -224,7 +245,7 @@ class ModerationService():
 
     def notify_status_change(self, email:str, status:str, reason:str|None=None):
     
-        template_name = f"moderation/templates/change_status.html"
+        template_name = f"change_status.html"
         values = {
             "status": status,
             "reason": reason 
@@ -235,22 +256,9 @@ class ModerationService():
 
     def notify_role_change(self, email:str, role:str):
         
-        template_name = f"moderation/templates/change_role.html"
+        template_name = f"change_role.html"
         values = {
             "role": role,
         }
         subject = "Your role has changed"
         EmailService().send_email(email, values, subject, template_name, )
-
-
-
-        
-
-        
-
-
-    
-
-        
-
-        

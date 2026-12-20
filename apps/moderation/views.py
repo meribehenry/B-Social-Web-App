@@ -8,7 +8,7 @@ api_success_response_handler, api_error_response_handler = APISuccessResponseHan
 
 class TakeDownPostView(APIView):
 
-    def post(self, request, *args, **kwargs):
+    def delete(self, request, *args, **kwargs):
         post_id = kwargs.get("pk")
 
         result, error = ModerationService().takedown_post(post_id, request.user, request.GET.get("report_id"))
@@ -29,7 +29,7 @@ class TakeDownPostView(APIView):
 
 class TakeDownCommentReplyView(APIView):
 
-    def post(self, request, *args, **kwargs):
+    def delete(self, request, *args, **kwargs):
         comment_id = kwargs.get("pk")
 
         result, error = ModerationService().takedown_comment_or_reply(comment_id, request.user, request.GET.get("report_id"))
@@ -48,12 +48,11 @@ class TakeDownCommentReplyView(APIView):
         )
 
 
-
 class ChangeUserStatusView(APIView):
 
-    def post(self, request, *args, **kwargs):
+    def patch(self, request, *args, **kwargs):
         user_id = kwargs.get("pk")
-        result, error = ModerationService().change_user_status(user_id, request.current_user, request.data, request.GET.get("report_id"))
+        result, error = ModerationService().change_user_status(user_id, request.user, request.data, request.GET.get("report_id"))
 
         if error:
             return api_error_response_handler.error(
@@ -71,9 +70,9 @@ class ChangeUserStatusView(APIView):
 
 class ChangeUserRoleView(APIView):
 
-    def post(self, request, *args, **kwargs):
+    def patch(self, request, *args, **kwargs):
         user_id = kwargs.get("pk")
-        result, error = ModerationService().assign_role(user_id, request.current_user, request.data)
+        result, error = ModerationService().assign_role(user_id, request.user, request.data)
 
         if error:
             return api_error_response_handler.error(

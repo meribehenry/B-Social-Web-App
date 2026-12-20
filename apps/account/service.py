@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from django.db.models import Q
+from redis import RedisError
 from apps.account.serializer import SessionSerializer
 from apps.account.tasks import send_new_login_email_task
 from core.email_service import EmailService
@@ -21,7 +22,7 @@ class SessionService():
     def create_session(self, user_id, user_email, request, refresh_token_str):
         ua = u.parse_user_agent(request.headers.get("User-Agent"))
         ip = u.get_client_ip(request)
-        location = u.geo_lookup(request.remote_addr)
+        location = u.geo_lookup(ip)
 
 
         session = Session.objects.create(
@@ -33,10 +34,10 @@ class SessionService():
             ip_address=ip,
             location=location['location'],
             expires_at=datetime.now(timezone.utc) + timedelta(days=30),
-            refresh_token_hash=hashlib.sha256(refresh_token_str)
+            refresh_token_hash=hashlib.sha256(refresh_token_str.encode()).hexdigest()
         )
 
-        send_new_login_email_task.delay(user_email, session_id) # type:ignore
+        send_new_login_email_task.delay(user_email, session.id) # type:ignore
 
         return session
 
@@ -52,15 +53,20 @@ class SessionService():
         return self.result, self.error
 
 
-    def revoke_a_session(self, session_id):
-        session = Session.objects.filter(id=session_id)
+    def revoke_a_session(self, session_id, current_user):
+        session = Session.objects.filter(id=session_id, user=current_user).first()
 
-        if not session.exists():
-            return self.result, self.service_response_builder.not_found_error("Session not found")
+        if not session:
+            return self.result, self.service_response_builder.not_found_error("Session not found") 
+
+        if session.user != current_user:
+            return self.result, self.service_response_builder.forbidden_error("You cannot perform this action")
+        
+        session.is_revoked = True
+        session.last_updated = datetime.now(timezone.utc)
+        session.save(update_fields=["is_revoked", "last_updated"])
 
         self.add_session_id_to_redis(session_id)
-        
-        session.update(is_revoked=True)
 
         self.result = self.service_response_builder.result(message="Session successfully revoked")
         
@@ -87,10 +93,18 @@ class SessionService():
     
 
     def check_if_revoked(self, session_id):
-        session =  Session.objects.filter(id=session_id).first()
+        try:
+            r = get_app_redis_client()
+            return r.sismember("revoked_sessions", str(session_id)) 
 
-        if not session or session.is_revoked or session.expires_at < datetime.now(timezone.utc): 
-            return True
+        except RedisError:
+            session =  Session.objects.filter(id=session_id).first()
+
+            if not session or session.is_revoked or session.expires_at < datetime.now(timezone.utc): 
+                return True
+
+        except Exception:
+            pass
 
         return False
     
@@ -99,9 +113,9 @@ class SessionService():
         r = get_app_redis_client()
 
         if isinstance(id_str, list):
-            r.sadd("revoked_session", *[str(uid) for uid in id_str])
+            r.sadd("revoked_sessions", *[str(uid) for uid in id_str])
 
-        r.sadd("revoked_session", id_str)
+        r.sadd("revoked_sessions", id_str)
 
     def notify_new_login(self, email, session_id):
 

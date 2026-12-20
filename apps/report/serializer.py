@@ -48,14 +48,14 @@ class ReportSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Report
-        fields = ["id", "report_type", "target_id", "date_created", "status", "handled_by", "reason"]
+        fields = ["id", "report_type", "target_id", "date_created", "status", "handled_by", "reason", "target_url"]
 
 
     def get_target_url(self, obj:Report):
         if obj.report_type == Report.ReportType.POST:
-            return f"/posts/{obj.target_id}?report={obj.id}"
+            return f"/posts/{obj.target_id}?report_id={obj.id}"
         if obj.report_type == Report.ReportType.COMMENT or obj.report_type == Report.ReportType.REPLY:
-            return f"/comments/{obj.target_id}?report={obj.id}"
+            return f"/comments/{obj.target_id}?report_id={obj.id}"
         if obj.report_type == Report.ReportType.PROFILE:
-            return f"/users/{obj.target_id}/profile?report={obj.id}"
+            return f"/users/{obj.target_id}/profile?report_id={obj.id}"
         return "/"

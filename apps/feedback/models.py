@@ -5,6 +5,7 @@ from core.model.base_model import BaseModel
 
 
 class Feedback(BaseModel):
+    idempotency_key = models.CharField(max_length=36, null=True, blank=True)
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         null=True,
@@ -14,3 +15,12 @@ class Feedback(BaseModel):
     )
     message = models.TextField()
     date_created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["idempotency_key", "user"],
+                name="feedback_unique_idempotency_for_user"
+            )
+
+        ]

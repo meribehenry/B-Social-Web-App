@@ -46,14 +46,14 @@ class PostAnalyticsSerializer(serializers.ModelSerializer):
 
 class PostSerializer(serializers.ModelSerializer):
     medias = PostMediaSerializer(many=True, read_only=True)
-    tags = PostTagSerializer(many=True, read_only=True)
+    # tags = PostTagSerializer(many=True, read_only=True)
     author = PostAuthorSerializer(read_only=True)
     analytics = PostAnalyticsSerializer(read_only=True)
 
     class Meta:
         model = Post
-        fields = ["id","title", "content", "date_created", "date_edited", "is_edited", "author", "medias", "tags", "analytics"]
-        read_only_fields = ["id","title", "content", "date_created", "date_edited", "is_edited", "author", "medias", "tags", "analytics"]
+        fields = ["id","title", "content", "date_created", "date_edited", "is_edited", "author", "medias", "analytics"]
+        read_only_fields = ["id","title", "content", "date_created", "date_edited", "is_edited", "author", "medias", "analytics"]
 
 
 class TagsSerializer(serializers.Serializer):

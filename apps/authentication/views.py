@@ -46,7 +46,7 @@ class LoginView(APIView):
 
     def post(self, request):
         b_social_auth_service = BSocialAuthService()
-        result, error = b_social_auth_service.login(request.data)
+        result, error = b_social_auth_service.login(request, request.data)
 
         if error:
             return api_error_response_handler.error(

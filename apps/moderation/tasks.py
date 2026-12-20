@@ -26,11 +26,11 @@ def send_change_status_email_task(self, email:str, status:str, reason:str|None=N
 
 
 @shared_task(bind=True, retry_backoff=2, retry_backoff_max=300, retry_jitter=True, max_retries=5)
-def send_change_role_email_task(self, email:str, role:str, reason:str|None=None, *args, **kwargs):
+def send_change_role_email_task(self, email:str, role:str, *args, **kwargs):
     from .service import ModerationService
 
     try:
-        ModerationService().notify_role_change(email, role, reason=reason)
+        ModerationService().notify_role_change(email, role)
 
     except Exception as exc:
         retries_left = self.max_retries - self.request.retries  # type: ignore

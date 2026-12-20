@@ -28,7 +28,7 @@ class CreateListReportsView(APIView):
 
 
     def post(self, request):
-        result, error = ReportService().create_report(request.data, request.current_user)
+        result, error = ReportService().create_report(request.data, request.user)
 
         if error:
             return api_error_response_handler.error(
@@ -47,7 +47,7 @@ class CreateListReportsView(APIView):
 class ViewReportView(APIView):
     def post(self, request, *args, **kwargs):
         report_id = kwargs.get("pk")
-        result, error = ReportService().edit_report(report_id, request.data, request.current_user)
+        result, error = ReportService().edit_report(report_id, request.data, request.user)
 
         if error:
             return api_error_response_handler.error(

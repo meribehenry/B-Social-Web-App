@@ -50,6 +50,7 @@ urlpatterns = [
     path(settings.BASE_URL + 'posts/<uuid:pk>/share', analytics_view.CountPostShareView.as_view(), name="count-post-share"),
     path(settings.BASE_URL + 'comments/<uuid:pk>/share', analytics_view.CountCommentShareView.as_view(), name="count-comment-share"),
     path(settings.BASE_URL + 'reports/', include("apps.report.urls")),
+    path(settings.BASE_URL + 'feedbacks/', include("apps.feedback.urls")),
     path(settings.BASE_URL + 'moderation/', include("apps.moderation.urls")),
     path(settings.BASE_URL + 'account/', include("apps.account.urls")),
 

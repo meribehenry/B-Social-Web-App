@@ -475,10 +475,10 @@ class UploadService():
 
         for media in old_medias_files:
             if media.get("resource_type") == "image":
-                sorted_files["image"].append(media.get("id"))
+                sorted_files["image"].append(media.get("pubic_id"))
 
             elif media.get("resource_type") == "video":
-                sorted_files["video"].append(media.get("id"))
+                sorted_files["video"].append(media.get("public_id"))
 
         logger.info("Media files sorted")
         return sorted_files

@@ -323,6 +323,9 @@ class BSocialAuthService():
         refresh_token_str = str(refresh_token)
 
         logger.info("Access and Refresh token created")
+        
+        from apps.account.service import SessionService
+
         session = SessionService().create_session(optimised_user.id, optimised_user.email, request, refresh_token_str)
 
 

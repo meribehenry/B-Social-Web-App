@@ -33,7 +33,7 @@ class RegistrationSerializer(serializers.Serializer):
     email = serializers.EmailField()
     display_name = serializers.CharField(max_length=30)
     gender = serializers.CharField()
-    password = serializers.CharField()
+    password = serializers.CharField(min_length=8)
     confirm_password = serializers.CharField()
 
 
@@ -43,12 +43,13 @@ class RegistrationSerializer(serializers.Serializer):
         return value
 
     def validate_name(self, value):
-        if len(value) > 30:
-            raise serializers.ValidationError("Name can only be 20 characters long")
+        if len(value) > 21:
+            raise serializers.ValidationError("Name can only be 21 characters long")
         return value
 
     def validate(self, data):
         return validate_password(data)
+
 
 class BSocialTokenRefreshSerializer(TokenRefreshSerializer):
 
@@ -61,7 +62,6 @@ class BSocialTokenRefreshSerializer(TokenRefreshSerializer):
             return AuthenticationFailed("This refresh token has been revoked.")
 
         refresh_token = self.token_class(refresh_token_str)
-
 
         """
         This no long works B-social allows multiple device sign in and to track all of them we need to use sessions table.
@@ -95,7 +95,7 @@ class PasswordResetRequestSerializer(serializers.Serializer):
     
 class LoginSerializer(serializers.Serializer):
     email = serializers.EmailField()
-    password = serializers.CharField(min_length=8)
+    password = serializers.CharField()
 
 
 class PasswordResetSerializer(serializers.Serializer):

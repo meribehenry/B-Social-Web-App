@@ -428,7 +428,7 @@ class BSocialAuthService():
 
         # Revoke refresh token.
         if refresh_token_str:
-            session_id, refresh_token = refresh_token_str.split(".")
+            session_id, refresh_token = refresh_token_str.split(".", 1)
             r = revoke_refresh_token(refresh_token)
 
             if r == False:
@@ -439,7 +439,7 @@ class BSocialAuthService():
             
             from apps.account.service import SessionService
             
-            SessionService().add_session_id_to_redis(session_id)
+            SessionService().revoke_session_for_service(session_id)
 
         # Revoke current access token.
         if access_token:
@@ -453,7 +453,6 @@ class BSocialAuthService():
 
     def update_last_active(self, user_id):
         today = datetime.today()
-        print(f"Updating last active for user {user_id}, today is {today}")
 
         c = get_user_model().objects.filter(
         Q(last_active__lt=today) | Q(last_active__isnull=True), id=user_id).update(last_active=today)

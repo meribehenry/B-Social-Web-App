@@ -54,12 +54,12 @@ class RegistrationSerializer(serializers.Serializer):
 class BSocialTokenRefreshSerializer(TokenRefreshSerializer):
 
     def validate(self, data):
-        session_id, refresh_token_str = data["refresh_token_str"].split(".")
+        session_id, refresh_token_str = data["refresh"].split(".", 1)
 
         from apps.account.service import SessionService
 
         if SessionService().check_if_revoked(session_id):
-            return AuthenticationFailed("This refresh token has been revoked.")
+            raise AuthenticationFailed("This refresh token has been revoked.")
 
         refresh_token = self.token_class(refresh_token_str)
 
@@ -73,7 +73,8 @@ class BSocialTokenRefreshSerializer(TokenRefreshSerializer):
         #     raise AuthenticationFailed("This refresh token has been revoked.")
 
         # SimpleJWT now performs its normal refresh flow.
-        data = super().validate(data)
+        data = super().validate({"refresh": refresh_token_str})
+        SessionService().update_last_updated(session_id)
 
         data["user_id"] = refresh_token["user_id"]
 

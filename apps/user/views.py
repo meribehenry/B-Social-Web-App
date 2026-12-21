@@ -4,7 +4,6 @@ from rest_framework.views import APIView
 from apps.user.service import ProfileService, UserService
 from core.response import APIErrorResponseHandler, APISuccessResponseHandler
 
-
 api_error_response_handler = APIErrorResponseHandler()
 api_success_response_handler = APISuccessResponseHandler()
 

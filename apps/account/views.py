@@ -6,11 +6,11 @@ from core.response import APISuccessResponseHandler, APIErrorResponseHandler
 api_success_response_handler, api_error_response_handler = APISuccessResponseHandler(), APIErrorResponseHandler()
 
 
-class ListSessionsView(APIView):
+class ListDeleteAllSessionsView(APIView):
 
     def get(self, request, *args, **kwargs):
 
-        result, error = SessionService().get_sessions(request.user)
+        result, error = SessionService().get_sessions(request, request.user)
 
         if error:
             return api_error_response_handler.error(
@@ -26,10 +26,7 @@ class ListSessionsView(APIView):
         )
 
 
-
-class DeleteAllSessionView(APIView):
-
-    def post(self, request, *args, **kwargs):
+    def delete(self, request, *args, **kwargs):
 
         result, error = SessionService().logout_out_all(request.user, request)
 
@@ -49,9 +46,9 @@ class DeleteAllSessionView(APIView):
 
 class DeleteSessionView(APIView):
 
-    def post(self, request, *args, **kwargs):
+    def delete(self, request, *args, **kwargs):
         session_id = kwargs.get("pk")
-        result, error = SessionService().revoke_a_session(session_id)
+        result, error = SessionService().revoke_a_session(request, session_id, request.user)
 
         if error:
             return api_error_response_handler.error(

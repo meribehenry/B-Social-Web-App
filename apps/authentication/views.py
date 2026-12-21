@@ -176,15 +176,15 @@ class BSocialTokenRefreshView(TokenRefreshView):
             logger.info("No refresh token found")
             return Response({"detail": "Refresh token not found."}, status=status.HTTP_401_UNAUTHORIZED)
         
-
         try:
-            serializer = self.get_serializer(data={"refresh_token_str": refresh_token})
+            serializer = self.get_serializer(data={"refresh": refresh_token})
             serializer.is_valid(raise_exception=True)
 
         except TokenError:
             return api_error_response_handler.error(message="Invalid or expired refresh token", status_code=status.HTTP_400_BAD_REQUEST)
         except Exception as e:
             raise e
+        
         data = {"access_token": serializer.validated_data.pop("access")}
 
         user_id = serializer.validated_data.get("user_id")

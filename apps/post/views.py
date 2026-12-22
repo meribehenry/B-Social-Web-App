@@ -1,5 +1,6 @@
 from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
+from core.permission import IsActive
 from .models import Post
 from .service import PostService
 from rest_framework import generics
@@ -13,7 +14,7 @@ api_error_response = APIErrorResponseHandler()
 
 
 class CreatePostView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsActive]
     throttle_classes = [throttle.CreatePostTokenBucketThrottle]
 
     def post(self, request):
@@ -36,7 +37,7 @@ class CreatePostView(APIView):
 
 class EditPostView(APIView):
     throttle_classes = [throttle.EditPostTokenBucketThrottle]
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsActive]
 
     def patch(self, request, *args, **kwargs):
         post_id = kwargs.get("pk")
@@ -59,12 +60,12 @@ class EditPostView(APIView):
 
 
 class ViewPostView(generics.RetrieveAPIView):
-    queryset = Post.objects.defer("batch_id").select_related("author").prefetch_related("medias", "tags").all()
+    queryset = Post.objects.defer("batch_id").select_related("author", "analytics").prefetch_related("medias").all()
     serializer_class = PostSerializer
 
 
 class ViewPostsView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsActive]
 
     def get(self, request):
         result, error = PostService().view_posts(request, current_view_instance=self)
@@ -84,7 +85,7 @@ class ViewPostsView(APIView):
 
 
 class DeletePostView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsActive]
 
     def delete(self, request, *args, **kwargs):
         post_id = kwargs.get("pk")

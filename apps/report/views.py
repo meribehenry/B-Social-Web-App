@@ -1,6 +1,9 @@
 from rest_framework.views import APIView
 from apps.report.service import ReportService
+from core.permission import IsActive, IsAdminOrModerator
 from core.response import APISuccessResponseHandler, APIErrorResponseHandler
+from rest_framework.permissions import IsAuthenticated
+
 
 
 
@@ -8,6 +11,11 @@ api_success_response_handler, api_error_response_handler = APISuccessResponseHan
 
 
 class CreateListReportsView(APIView):
+
+    def get_permissions(self, request):
+        if request.method == "POST":
+            return [IsAuthenticated, IsActive]
+        return [IsAuthenticated, IsActive, IsAdminOrModerator]
 
     def get(self, request):
 
@@ -45,6 +53,7 @@ class CreateListReportsView(APIView):
 
 
 class ViewReportView(APIView):
+    permission_classes = [IsAuthenticated, IsActive, IsAdminOrModerator]
     def post(self, request, *args, **kwargs):
         report_id = kwargs.get("pk")
         result, error = ReportService().edit_report(report_id, request.data, request.user)

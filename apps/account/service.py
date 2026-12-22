@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 import time
 from redis import RedisError
+from rest_framework_simplejwt.tokens import RefreshToken
 from apps.account.serializer import SessionSerializer
 from apps.account.tasks import send_new_login_email_task
 from core.email_service import EmailService
@@ -23,6 +24,8 @@ class SessionService():
         ua = u.parse_user_agent(request.headers.get("User-Agent"))
         ip = u.get_client_ip(request)
         location = u.geo_lookup(ip)
+        refresh_token = RefreshToken(refresh_token_str)
+        jti = refresh_token["jti"]
 
 
         session = Session.objects.create(
@@ -34,7 +37,8 @@ class SessionService():
             ip_address=ip,
             location=location['location'],
             expires_at=datetime.now(timezone.utc) + timedelta(days=30),
-            refresh_token_hash=hashlib.sha256(refresh_token_str.encode()).hexdigest()
+            refresh_token_hash=hashlib.sha256(refresh_token_str.encode()).hexdigest(),
+            refresh_token_jti=jti
         )
 
         send_new_login_email_task.delay(user_email, session.id) # type:ignore
@@ -134,7 +138,10 @@ class SessionService():
             sessions_dict = {}
 
             for uid, t in Session.objects.filter(ids__in=session_id).values_list("id", "expires_at"):
-                sessions_dict[str(uid)] = t
+                sessions_dict[str(uid)] = t.timestamp()
+
+            if add_to_redis:
+                self.add_session_id_to_redis(sessions_dict)
 
     
     def check_if_revoked(self, session_id):
@@ -177,6 +184,7 @@ class SessionService():
             return None
         r.zadd("revoked_sessions", {str(session.id):session.expires_at.timestamp()})
 
+
     def notify_new_login(self, email, session_id):
 
         session = Session.objects.filter(id=session_id).first()
@@ -195,3 +203,6 @@ class SessionService():
 
         subject = "New login"
         EmailService().send_email(email, values, subject, template_name, )
+
+    def get_session_model(self):
+        return Session

@@ -2,8 +2,10 @@ from django.http import StreamingHttpResponse
 from rest_framework.views import APIView
 from apps.notification.service import NotificationService
 from core.clients.redis_client import get_app_redis_client
+from core.permission import IsActive
 from core.response import APISuccessResponseHandler, APIErrorResponseHandler
 from adrf import views as async_views
+from rest_framework.permissions import IsAuthenticated
 import time
 
 
@@ -12,6 +14,7 @@ api_success_response_handler, api_error_response_handler = APISuccessResponseHan
 
 
 class NotificationView(APIView):
+    permission_classes = [IsAuthenticated, IsActive]
 
     def get(self, request):
 
@@ -48,6 +51,8 @@ class NotificationView(APIView):
 
 
 class MarkNotificationAsReadView(APIView):
+    permission_classes = [IsAuthenticated, IsActive]
+
     def patch(self, request):
         result, error = NotificationService().mark_notifications_as_read(request.data, request.user)
         
@@ -66,6 +71,8 @@ class MarkNotificationAsReadView(APIView):
 
 
 class NotificationCountView(APIView):
+    permission_classes = [IsAuthenticated, IsActive]
+
     def get(self, request):
         result, error = NotificationService().get_notifications_count(request.user)
         
@@ -84,6 +91,8 @@ class NotificationCountView(APIView):
 
 
 class NotificationStreamView(async_views.APIView):
+    permission_classes = [IsAuthenticated, IsActive]
+
     async def get(self, request):
         redis_client = get_app_redis_client(use_async_redis=True)
         
@@ -102,6 +111,8 @@ class NotificationStreamView(async_views.APIView):
 
 
 class DeleteNotificationView(APIView):
+    permission_classes = [IsAuthenticated, IsActive]
+    
     def delete(self, request, *args, **kwargs):
         notification_id = kwargs.get("pk")
         result, error = NotificationService().delete_notification(notification_id)

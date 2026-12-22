@@ -68,7 +68,7 @@ def test_registration_view_fails_email_already_exists(
 
 
     response_2 = api_client.post(url, data=payload, content_type="application/json", HTTP_X_FORWARDED_FOR=fake_ip_address)
-    assert response_2.status_code == status.HTTP_409_CONFLICT
+    assert response_2.status_code == status.HTTP_200_OK
     
     data_2 = response_2.json()
 

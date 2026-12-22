@@ -3,8 +3,10 @@ from rest_framework.views import APIView
 from apps.analytics.services.ingestion_service import IngestionService
 from apps.analytics.services.retrieval_service import RetrieveAnalyticsService
 from apps.analytics.services.traffic_service import SiteTrafficService
+from core.permission import IsAdmin, IsActive
 from core.response import APIErrorResponseHandler, APISuccessResponseHandler
 from .tasks import increment_metrics_task
+from rest_framework.permissions import IsAuthenticated
 import uuid
 
 
@@ -13,6 +15,7 @@ api_success_response_handler, api_error_response_handler = APISuccessResponseHan
 
 
 class IngestionView(APIView):
+    permission_classes = [IsActive]
 
     def post(self, request):
         result, error = IngestionService().record_post_event(request, request.data)
@@ -51,6 +54,8 @@ class RecordSiteTrafficView(APIView):
 
 
 class PostAnalyticsView(APIView):
+    permission_classes = [IsAuthenticated, IsActive]
+
 
     def get(self, request, *args, **kwargs):
         post_id = kwargs.get("pk")
@@ -71,6 +76,7 @@ class PostAnalyticsView(APIView):
 
 
 class CommentAnalyticsView(APIView):
+    permission_classes = [IsAuthenticated, IsActive]
 
     def get(self, request, *args, **kwargs):
         comment_id = kwargs.get("pk")
@@ -91,6 +97,7 @@ class CommentAnalyticsView(APIView):
 
 
 class SiteTrafficAnalyticsView(APIView):
+    permission_classes = [IsAuthenticated, IsAdmin, IsActive]
 
     def get(self, request, *args, **kwargs):
 
@@ -111,6 +118,7 @@ class SiteTrafficAnalyticsView(APIView):
 
 
 class CountPostShareView(APIView):
+    permission_classes = [IsAuthenticated, IsActive]
 
     def post(self, request, *args, **kwargs):
         post_id = kwargs.get("pk")
@@ -123,6 +131,7 @@ class CountPostShareView(APIView):
 
 
 class CountCommentShareView(APIView):
+    permission_classes = [IsAuthenticated, IsActive]
 
     def post(self, request, *args, **kwargs):
         comment_id = kwargs.get("pk")

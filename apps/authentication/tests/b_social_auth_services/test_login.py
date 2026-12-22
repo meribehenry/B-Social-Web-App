@@ -1,21 +1,40 @@
-from pygments.unistring import No
+from django.urls import reverse
 from rest_framework import status
 from apps.authentication.services.b_social_auth import BSocialAuthService
-from apps.user.service import ProfileService
-from django.contrib.auth import get_user_model
+from rest_framework.test import APIRequestFactory
+from apps.account.service import SessionService
+from datetime import datetime, timezone
 import pytest
 
 
-@pytest.mark.django_db
-def test_b_social_auth_service_login_succeeds(create_verified_user):
+factory = APIRequestFactory()
 
-    user = create_verified_user
+@pytest.fixture
+def get_request():
+        
+        def _make_request(url_name, data={}):
+            request = factory.post(reverse(url_name), data, format="json")
+            request.META["REMOTE_ADDR"]  = "127.0.0.1"
+            request.META["HTTP_USER_AGENT"] = "pytest"
+            
+            return request
+        return _make_request
+
+
+@pytest.mark.django_db
+def test_b_social_auth_service_login_succeeds(verified_user_data_to_create, get_db_user, get_request):
+
+    data = verified_user_data_to_create
+    _ = get_db_user(data)
 
     data = {
         "email": "mia@gmail.com",
         "password": "12345678$Mia",
     }
-    result, _ = BSocialAuthService().login(data)
+
+    request = get_request("login", data)
+
+    result, _ = BSocialAuthService().login(request, data)
     
     assert isinstance(result, dict) == True
     assert result != {}
@@ -26,18 +45,25 @@ def test_b_social_auth_service_login_succeeds(create_verified_user):
     assert user["profile"]["display_name"] == "Mia Bella"
     assert result["data"]["access_token"] is not None
     assert result["data"]["refresh_token"] is not None
+    assert SessionService().get_session_model().objects.count() == 1
+    session = SessionService().get_session_model().objects.select_related("user").filter(user_id=user.get("id"))
+    assert session.exists() 
+    assert session.first().user.last_active == datetime.now(timezone.utc).date()
 
 
 @pytest.mark.django_db
-def test_b_social_auth_service_login_fails_if_email_does_not_exists_or_password_incorrect():
+def test_b_social_auth_service_login_fails_if_email_does_not_exists_or_password_incorrect(get_request):
 
     data = {
         "email": "mia3@gmail.com",
         "password": "password1234$",
     }
-    result, error = BSocialAuthService().login(data)
+
+    request = get_request("login", data)
+    result, error = BSocialAuthService().login(request, data)
     
     assert isinstance(error, dict) == True
+    assert SessionService().get_session_model().objects.count() == 0
     assert error != {}
     assert error["status_code"] == status.HTTP_401_UNAUTHORIZED
     assert error["message"] is not None

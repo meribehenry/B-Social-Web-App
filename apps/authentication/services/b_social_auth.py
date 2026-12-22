@@ -123,8 +123,7 @@ class BSocialAuthService():
         logger.info("User successfully registered an account. Please verify your email to continue")
 
         otp = self.generate_or_update_otp(email, "REGISTRATION")
-
-        print(otp)
+        
         # Send email here
         send_otp_email.delay(email, {"otp":otp})
 
@@ -205,6 +204,9 @@ class BSocialAuthService():
 
             logger.info("Access and Refresh token created")
 
+            from apps.account.service import SessionService
+            
+            self.update_last_active(optimised_user.id)
             session = SessionService().create_session(optimised_user.id, optimised_user.email, request, refresh_token_str)
 
             self.result = self.service_response_builder.result(
@@ -325,7 +327,7 @@ class BSocialAuthService():
         logger.info("Access and Refresh token created")
         
         from apps.account.service import SessionService
-
+        self.update_last_active(optimised_user.id)
         session = SessionService().create_session(optimised_user.id, optimised_user.email, request, refresh_token_str)
 
 
@@ -363,7 +365,6 @@ class BSocialAuthService():
 
         if user and user.email_verified:
             otp = self.generate_or_update_otp(email, purpose)
-            print(otp)
             send_otp_email.delay(email, {"otp":otp})
 
         self.result = self.service_response_builder.result(

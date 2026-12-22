@@ -7,6 +7,7 @@ from django.conf import settings
 class Session(BaseModel):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="sessions")
     refresh_token_hash = models.CharField(max_length=100, unique=True)
+    refresh_token_jti = models.CharField(max_length=255, unique=True, null=True, blank=True)
     device_name = models.CharField(max_length=100)
     device_type = models.CharField(max_length=100)
     os = models.CharField(max_length=100)

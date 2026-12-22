@@ -1,12 +1,15 @@
 from rest_framework.views import APIView
 from apps.account.service import SessionService
+from core.permission import IsActive
 from core.response import APISuccessResponseHandler, APIErrorResponseHandler
+from rest_framework.permissions import IsAuthenticated
 
 
 api_success_response_handler, api_error_response_handler = APISuccessResponseHandler(), APIErrorResponseHandler()
 
 
 class ListDeleteAllSessionsView(APIView):
+    permission_classes = [IsAuthenticated, IsActive]
 
     def get(self, request, *args, **kwargs):
 
@@ -45,6 +48,7 @@ class ListDeleteAllSessionsView(APIView):
 
 
 class DeleteSessionView(APIView):
+    permission_classes = [IsAuthenticated, IsActive]
 
     def delete(self, request, *args, **kwargs):
         session_id = kwargs.get("pk")

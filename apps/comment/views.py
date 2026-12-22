@@ -1,5 +1,6 @@
 from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
+from core.permission import IsActive
 from .models import Comment
 from .service import CommentReplyService
 from rest_framework import generics
@@ -14,7 +15,7 @@ api_error_response = APIErrorResponseHandler()
 
 
 class CreateCommentView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsActive]
     throttle_classes = [throttle.CreateCommentTokenBucketThrottle]
 
     def post(self, request, *args, **kwargs):
@@ -36,7 +37,7 @@ class CreateCommentView(APIView):
 
 
 class EditCommentReplyView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsActive]
     throttle_classes = [throttle.EditCommentTokenBucketThrottle]
 
     def patch(self, request, *args, **kwargs):
@@ -58,12 +59,12 @@ class EditCommentReplyView(APIView):
 
 
 class ViewCommentReplyView(generics.RetrieveAPIView):
-    queryset = Comment.objects.select_related("author").all()
+    queryset = Comment.objects.select_related("author", "analytics").all()
     serializer_class = CommentSerializer
 
 
 class ViewCommentsView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsActive]
 
     def get(self, request, *args, **kwargs):
         post_id = kwargs.get("pk")
@@ -84,7 +85,7 @@ class ViewCommentsView(APIView):
 
 
 class DeleteCommentReplyView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsActive]
 
     def delete(self, request, *args, **kwargs):
         comment_id = kwargs.get("pk")
@@ -122,7 +123,7 @@ class ViewEditDeleteCommentDispatcherView(APIView):
 """ -------------- THIS IS FOR REPLY SPECIFIC VIEW --------------- """
 
 class CreateReplyView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsActive]
     throttle_classes = [throttle.CreateCommentTokenBucketThrottle]
 
     def post(self, request, *args, **kwargs):
@@ -144,7 +145,7 @@ class CreateReplyView(APIView):
 
 
 class ViewRepliesView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsActive]
 
     def get(self, request, *args, **kwargs):
         comment_id = kwargs.get("pk")

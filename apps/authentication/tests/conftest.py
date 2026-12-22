@@ -74,3 +74,19 @@ def create_unverified_user_2(unverified_user_data_to_create):
     Profile.objects.create(display_name=display_name, user=user)
 
     return user
+
+@pytest.fixture()
+def get_db_user():
+    def _create_user(data):
+        User = get_user_model()
+        Profile = ProfileService().get_profile_model()
+
+        display_name = data.pop("display_name")
+        user = User.objects.create(
+            **data
+        )
+        Profile.objects.create(display_name=display_name, user=user)
+
+        return user
+
+    return _create_user

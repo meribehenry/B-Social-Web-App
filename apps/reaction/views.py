@@ -1,12 +1,15 @@
 from rest_framework.views import APIView
+from core.permission import IsActive
 from core.response import APISuccessResponseHandler, APIErrorResponseHandler
 from apps.reaction.service import CommentReplyReactionService, PostReactionService
+from rest_framework.permissions import IsAuthenticated
 
 
 api_success_response_handler, api_error_response_handler = APISuccessResponseHandler(), APIErrorResponseHandler()
 
 
 class PostReactionView(APIView):
+    permission_classes = [IsAuthenticated, IsActive]
 
     def post(self, request, *args, **kwargs):
         post_id = kwargs.get("pk")
@@ -49,6 +52,8 @@ class PostReactionView(APIView):
     
 
 class GetPostReactionView(APIView):
+    permission_classes = [IsAuthenticated, IsActive]
+
     def get(self, request, *args, **kwargs):
         
         result, error = PostReactionService().get_reacted_post_ids(request.user, reaction_type=request.GET.get("reaction_type"))
@@ -69,6 +74,7 @@ class GetPostReactionView(APIView):
 
 
 class CommentReplyReactionView(APIView):
+    permission_classes = [IsAuthenticated, IsActive]
 
     def post(self, request, *args, **kwargs):
         comment_id = kwargs.get("pk")
@@ -111,6 +117,8 @@ class CommentReplyReactionView(APIView):
     
 
 class GetCommentReplyReactionView(APIView):
+    permission_classes = [IsAuthenticated, IsActive]
+    
     def get(self, request, *args, **kwargs):
 
         result, error = CommentReplyReactionService().get_reacted_comment_ids(request.user, reaction_type=request.GET.get("reaction_type"))

@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.exceptions import TokenBackendError, TokenError
 from core.clients.redis_client import get_app_redis_client
 # from django.core.cache import cache
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -21,7 +21,7 @@ def revoke_refresh_token(token_string: str):
 
     try:
         token = RefreshToken(token_string)  # Validating the refresh token
-    except TokenError:
+    except (TokenError, TokenBackendError):
         return False
 
     jti = token["jti"]

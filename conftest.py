@@ -54,6 +54,8 @@ def mock_app_cache_for_jwt_tokens(mocker, fake_redis_app_cache):
 
     mocker.patch("apps.authentication.services.access_token.service.get_app_redis_client", return_value=fake_redis_app_cache)
     mocker.patch("apps.authentication.services.refresh_token.service.get_app_redis_client", return_value=fake_redis_app_cache)
+    mocker.patch("apps.account.service.get_app_redis_client", return_value=fake_redis_app_cache)
+
     return fake_redis_app_cache
 
 

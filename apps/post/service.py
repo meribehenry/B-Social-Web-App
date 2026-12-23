@@ -441,6 +441,7 @@ class PostService():
             page = paginator.paginate_queryset(queryset, request, view=current_view_instance)
 
         else:
+            paginator.ordering = "-engagement_score" if request.GET.get("trending") == "true" else paginator.ordering
             page = paginator.paginate_queryset(queryset, request, view=current_view_instance)
 
 

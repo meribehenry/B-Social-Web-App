@@ -1,6 +1,6 @@
 from apps.authentication.models import RevokedAccessToken
 from apps.authentication.services.access_token.service import revoke_access_token_object
-from rest_framework_simplejwt.tokens import RefreshToken, AccessToken
+from rest_framework_simplejwt.tokens import RefreshToken
 import pytest
 
 
@@ -11,7 +11,7 @@ def test_revoke_access_token_object_succeeds(create_verified_user, mock_app_cach
     user = create_verified_user
 
     refresh_token = RefreshToken().for_user(user)
-    access_token = AccessToken(str(refresh_token.access_token))
+    access_token = refresh_token.access_token
 
     revoke_access_token_object(access_token)
 

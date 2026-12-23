@@ -15,7 +15,6 @@ class PostFilter(django_filters.FilterSet):
     doomscroll = django_filters.BooleanFilter(method='filter_doomscroll')
 
 
-
     class Meta:
         model = Post
         fields = ['author', 'recent', 'is_liked', 'trending', 'has_media', 'doomscroll']
@@ -44,7 +43,9 @@ class PostFilter(django_filters.FilterSet):
     def filter_trending(self, queryset, name, value):
         if not value:
             return queryset
-        last_week = timezone.now() - timedelta(days=7)
+
+        now = timezone.now()
+        last_week = now - timedelta(days=7)
 
         return queryset.filter(date_created__gte=last_week).annotate(
             engagement_score = (
@@ -53,16 +54,15 @@ class PostFilter(django_filters.FilterSet):
                 Coalesce(F('analytics__comment_count'), 0) * 5 +
                 Coalesce(F('analytics__share_count'), 0) * 3 +
                 Coalesce(F('analytics__verified_total_clicks'), 0) * 0.2 +
-                Coalesce(F('analytics__save_count'), 0) * 0.5
-
+                Coalesce(F('analytics__save_count'), 0) * 0.5,
             )
-        ).order_by('-engagement_score')
+        )
     
 
     def filter_has_media(self, queryset, name, value):
         if value:
-            return queryset.filter(media__isnull=False).distinct()
-        return queryset.filter(media__isnull=True)
+            return queryset.filter(medias__isnull=False).distinct()
+        return queryset.filter(medias__isnull=True)
     
 
     def filter_doomscroll(self, queryset, name, value):

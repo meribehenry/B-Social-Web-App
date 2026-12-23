@@ -63,7 +63,7 @@ def revoke_access_token_object(token:AccessToken):
         ex=remaining_seconds, # TTL
     )
 
-    logger.info("Revoked Refresh token jti added to redis for fast look up")
+    logger.info("Revoked Access token jti added to redis for fast look up")
 
 
 def is_access_token_revoked(access_token: Token) -> bool:

@@ -2,19 +2,40 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework_simplejwt.token_blacklist.models import OutstandingToken, BlacklistedToken
 from rest_framework_simplejwt.tokens import RefreshToken
+from apps.account.service import SessionService 
+from rest_framework.test import APIRequestFactory
 import pytest
 
 
+factory = APIRequestFactory()
+
+@pytest.fixture
+def get_request():
+        
+        def _make_request(url_name, data={}):
+            request = factory.post(reverse(url_name), data, format="json")
+            request.META["REMOTE_ADDR"]  = "127.0.0.1"
+            request.META["HTTP_USER_AGENT"] = "pytest"
+            
+            return request
+        return _make_request
+
 @pytest.mark.django_db
 def test_refresh_view_succeeds(
-    create_verified_user,
+    mocker,
+    verified_user_data_to_create,
+    get_db_user,
+    get_request,
     api_client, 
     mock_app_cache_for_jwt_tokens,
     mock_rate_limit_redis,
     fake_ip_address
     ):
 
-    user = create_verified_user
+    mock_send_new_login_email = mocker.patch("apps.account.service.send_new_login_email_task.delay")
+    data = verified_user_data_to_create
+    user = get_db_user(data)
+
     jwt_app_cache = mock_app_cache_for_jwt_tokens
     rate_redis = mock_rate_limit_redis
 
@@ -22,13 +43,18 @@ def test_refresh_view_succeeds(
     refresh_token_str = str(refresh_token)
     
     url = reverse("token-refresh")
+    request = get_request("token-refresh")
 
-    api_client.cookies["refresh_token"] = refresh_token_str
+    request.META["REMOTE_ADDR"] = fake_ip_address
+
+    session = SessionService().create_session(user.id, user.email, request, str(refresh_token))
+
+    api_client.cookies["refresh_token"] = f"{str(session.id)}.{refresh_token_str}"
 
     response = api_client.post(url, content_type="application/json", HTTP_X_FORWARDED_FOR=fake_ip_address)
 
     assert response.status_code == status.HTTP_200_OK
-    assert jwt_app_cache.get(f"revoked_refresh:{refresh_token["jti"]}") == "0"
+    assert jwt_app_cache.zcard(f"revoked_sessions") == 0
 
     outstanding_refresh_token = OutstandingToken.objects.filter(jti=refresh_token["jti"])
     assert BlacklistedToken.objects.filter(token=outstanding_refresh_token.first().id).exists() == False

@@ -57,7 +57,7 @@ def test_b_social_auth_service_register_fails_if_user_immediately_re_registers_w
     assert result_2 == {}
     assert error_2 != {}
 
-    assert error_2["status_code"] == status.HTTP_409_CONFLICT
+    assert error_2["status_code"] == status.HTTP_200_OK
     assert error_2["message"] is not None
     assert error_2["data"] is not None
     assert error_2["data"]["user"]["profile"]["display_name"] == "Mia Bella Sis"

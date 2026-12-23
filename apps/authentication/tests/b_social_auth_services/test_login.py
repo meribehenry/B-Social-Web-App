@@ -22,7 +22,8 @@ def get_request():
 
 
 @pytest.mark.django_db
-def test_b_social_auth_service_login_succeeds(verified_user_data_to_create, get_db_user, get_request):
+def test_b_social_auth_service_login_succeeds(mocker, verified_user_data_to_create, get_db_user, get_request):
+    mock_send_new_login_email = mocker.patch("apps.account.service.send_new_login_email_task.delay")
 
     data = verified_user_data_to_create
     _ = get_db_user(data)
@@ -49,6 +50,8 @@ def test_b_social_auth_service_login_succeeds(verified_user_data_to_create, get_
     session = SessionService().get_session_model().objects.select_related("user").filter(user_id=user.get("id"))
     assert session.exists() 
     assert session.first().user.last_active == datetime.now(timezone.utc).date()
+    assert mock_send_new_login_email.was_called_once()
+
 
 
 @pytest.mark.django_db

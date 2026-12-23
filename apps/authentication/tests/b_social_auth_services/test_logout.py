@@ -24,7 +24,8 @@ def get_request():
 
 
 @pytest.mark.django_db
-def test_b_social_auth_service_logout_succeeds(verified_user_data_to_create, get_db_user, mock_app_cache_for_jwt_tokens, get_request):
+def test_b_social_auth_service_logout_succeeds(mocker, verified_user_data_to_create, get_db_user, mock_app_cache_for_jwt_tokens, get_request):
+    mock_send_new_login_email = mocker.patch("apps.account.service.send_new_login_email_task.delay")
     jwt_app_cache = mock_app_cache_for_jwt_tokens
 
     data = verified_user_data_to_create
@@ -59,7 +60,8 @@ def test_b_social_auth_service_logout_succeeds(verified_user_data_to_create, get
 
 
 @pytest.mark.django_db
-def test_b_social_auth_service_logout_fails_refresh_token_invalid(get_request, verified_user_data_to_create, get_db_user, mock_app_cache_for_jwt_tokens):
+def test_b_social_auth_service_logout_fails_refresh_token_invalid(mocker, get_request, verified_user_data_to_create, get_db_user, mock_app_cache_for_jwt_tokens):
+    mock_send_new_login_email = mocker.patch("apps.account.service.send_new_login_email_task.delay")
     jwt_app_cache = mock_app_cache_for_jwt_tokens
 
     data = verified_user_data_to_create
@@ -93,7 +95,8 @@ def test_b_social_auth_service_logout_fails_refresh_token_invalid(get_request, v
 
 
 @pytest.mark.django_db
-def test_b_social_auth_service_logout_fails_refresh_token_blacklisted(get_request, verified_user_data_to_create, get_db_user, mock_app_cache_for_jwt_tokens):
+def test_b_social_auth_service_logout_fails_refresh_token_blacklisted(mocker, get_request, verified_user_data_to_create, get_db_user, mock_app_cache_for_jwt_tokens):
+    mock_send_new_login_email = mocker.patch("apps.account.service.send_new_login_email_task.delay")
     jwt_app_cache = mock_app_cache_for_jwt_tokens
 
     data = verified_user_data_to_create

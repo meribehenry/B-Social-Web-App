@@ -1,3 +1,21 @@
+from drf_spectacular.utils import  inline_serializer
+from rest_framework import serializers
+
+# 1. Shape - even if you don't want a real serializer, you need this for Swagger to render
+def get_global_inline_serializer(name="Global"):
+    return inline_serializer(
+        name= name,
+        fields={
+            "status": serializers.CharField(),
+            "status_code": serializers.IntegerField(),
+            "message": serializers.CharField(),
+            "data": serializers.DictField(allow_null=True),
+            "field_errors": serializers.DictField(allow_null=True),
+            "pagination": serializers.DictField(allow_null=True),
+        }
+    )
+
+
 PAGINATION_DICT = {
         "next": "http://b-social-api.com/api/v1/posts?cursor=940i3ffmkmk3o3kekmg",
         "previous": "http://b-social-api.com/api/v1/posts?cursor=3jej32ffmkmk3o3kekmg",
@@ -79,10 +97,10 @@ def edit_response(response_dict:dict, message: str|None = None, data: dict|None 
     if message is not None:
         response_dict["message"] = message
 
-    if data is not None:
+    if data is not None and response_dict["status"] != "error":
         response_dict["data"] = data
 
-    if pagination_dict:
+    if pagination_dict is not None and response_dict["status"] != "error":
         response_dict["pagination"] = pagination_dict
 
     return response_dict

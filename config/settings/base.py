@@ -59,7 +59,9 @@ INSTALLED_APPS = [
     'rest_framework',
     'django_redis',
     'rest_framework_simplejwt.token_blacklist',
-    'django_celery_beat'
+    'django_celery_beat',
+    'drf_spectacular',
+    'drf_spectacular_sidecar',
 ]
 
 MIDDLEWARE = [
@@ -95,8 +97,27 @@ REST_FRAMEWORK = {
     "DEFAULT_FILTER_BACKENDS": [        
         "django_filters.rest_framework.DjangoFilterBackend",    
     ],
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
 
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "B-Social API",
+    "DESCRIPTION": "API for posts, auth, sessions etc. All responses use the same envelope: { status_code, message, data }",
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
+
+    "SERVERS": [
+        {"url": "http://127.0.0.1:8000", "description": "Local"},
+        {"url": "https://api.myapp.com", "description": "Production"},
+    ],
+    "CONTACT": {"name": "API Support", "email": "meribehenry09@gmail.com", "phone": "+ 234 704 896 7403"},
+    "LICENSE": {"name": "MIT"},
+
+    "SWAGGER_UI_DIST": "SIDECAR",
+    "SWAGGER_UI_FAVICON_HREF": "SIDECAR",
+    "REDOC_DIST": "SIDECAR",
+}
 
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=60000),

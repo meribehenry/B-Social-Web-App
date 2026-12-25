@@ -81,7 +81,6 @@ class ModerationService():
         serializer = TakeDownSerializer(data={"report_id": report_id})
         serializer.is_valid(raise_exception=True)
         report_id = serializer.validated_data.get("report_id", None)
-        print(report_id)
 
         
         comment = CommentReplyService().get_comment_model().objects.filter(id=comment_id).first()
@@ -109,7 +108,6 @@ class ModerationService():
                 if report_id is not None:
                     Report = ReportService().get_report_model()
                     report = Report.objects.filter(id=report_id).first()
-                    print(report)
 
                     if report:
                         report.mark_handled(current_user)
@@ -134,11 +132,9 @@ class ModerationService():
         serializer.is_valid(raise_exception=True)
         status = serializer.validated_data.get("status").lower()
         report_id = serializer.validated_data.get("report_id", None)
-        print(serializer.validated_data)
-        print(report_id)
 
         user_to_suspend = User.objects.filter(id=user_id).first()
-        print(current_user.role, current_user.profile.display_name)
+
         if not user_to_suspend:
             return self.result, self.service_response_builder.not_found_error("User not found")
 
@@ -158,7 +154,7 @@ class ModerationService():
 
         try:
             report = None
-            print("KKKKKk")
+
             with transaction.atomic():
 
                 if report_id is not None:
@@ -167,10 +163,8 @@ class ModerationService():
 
                     if report:
                         report.mark_handled(current_user)
-                        print("PPPRPRP")
 
                 if status == "suspended":
-                    print(report.reason if report is not None else None)
                     UserService().change_status(
                     user_to_suspend, 
                     status, 
@@ -178,7 +172,6 @@ class ModerationService():
                     suspended_at=datetime.now(timezone.utc),
                     suspension_reason=report.reason if report is not None else None
                     )
-                    print("kfkfkkf")
                 
                 else:
                     UserService().change_status(

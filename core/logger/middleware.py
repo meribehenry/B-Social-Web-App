@@ -1,4 +1,3 @@
-
 from inspect import iscoroutinefunction
 from .context import current_request, current_request_id
 from .logger_client import get_logger

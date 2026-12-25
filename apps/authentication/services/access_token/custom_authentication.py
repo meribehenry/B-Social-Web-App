@@ -11,6 +11,7 @@ logger = get_logger(__name__)
 class RevocableJWTAuthentication(JWTAuthentication):
     """ This help check if access token is revoked alongside the normal JWTAuthentication flow"""
 
+
     def get_validated_token(self, raw_token):
 
         # Let SimpleJWT perform all normal JWT validation first.

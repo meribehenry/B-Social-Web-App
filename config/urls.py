@@ -21,6 +21,11 @@ from apps.follow import views as follow_view
 from apps.reaction import views as reaction_view
 from apps.analytics import views as analytics_view
 from apps.saved import views as saved_view
+from drf_spectacular.views import (
+    SpectacularAPIView,
+    SpectacularRedocView,
+    SpectacularSwaggerView,
+)
 
 
 
@@ -53,6 +58,10 @@ urlpatterns = [
     path(settings.BASE_URL + 'feedbacks/', include("apps.feedback.urls")),
     path(settings.BASE_URL + 'moderation/', include("apps.moderation.urls")),
     path(settings.BASE_URL + 'account/', include("apps.account.urls")),
+    path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
+    # Interactive UIs while running Django
+    path("api/docs/swagger/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
+    path("api/docs/redoc/", SpectacularRedocView.as_view(url_name="schema"), name="redoc"),
 
 
 

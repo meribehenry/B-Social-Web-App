@@ -50,7 +50,7 @@ class SessionService():
         refresh_token_str = request.COOKIES.get("refresh_token")
 
         if not refresh_token_str:
-            return self.result, self.service_response_builder.not_found_error("Refresh token not found")
+            return self.result, self.service_response_builder.not_found_error("Refresh token not found in the request")
 
         session_id = refresh_token_str.split(".", 1)[0]
 
@@ -92,7 +92,7 @@ class SessionService():
         refresh_token_str = request.headers.get("Cookie")
 
         if not refresh_token_str:
-            return self.result, self.service_response_builder.not_found_error("Refresh token not found")
+            return self.result, self.service_response_builder.not_found_error("Refresh token not found in the request")
 
         session_id = refresh_token_str.split(".")[0].split("=")[1]
 
@@ -152,13 +152,13 @@ class SessionService():
                 return True
 
             # If not in redis check db first to be sure
-            # session =  Session.objects.filter(id=session_id).first()
+            session =  Session.objects.filter(id=session_id).first()
             
-            # if not session or session.is_revoked or session.expires_at < datetime.now(timezone.utc):
-            #     if session:
-            #         r.zadd("revoked_sessions", {session_id: session.expires_at.timestamp()})
+            if not session or session.is_revoked or session.expires_at < datetime.now(timezone.utc):
+                if session:
+                    r.zadd("revoked_sessions", {session_id: session.expires_at.timestamp()})
 
-            #     return True
+                return True
 
         except RedisError:
             session =  Session.objects.filter(id=session_id).first()

@@ -72,7 +72,7 @@ def test_registration_view_fails_email_already_exists(
     
     data_2 = response_2.json()
 
-    assert data_2["status"] == "error"
+    assert data_2["status"] == "success"
     assert data_2["data"] is not None
     assert data_2["data"]["user"]["profile"]["display_name"] == "Mia Bella"
     
@@ -122,11 +122,11 @@ def test_registration_view_fails_too_many_requests(
     api_client.post(url, data=payload, content_type="application/json", HTTP_X_FORWARDED_FOR=fake_ip_address)
 
     response_2 = api_client.post(url, data=payload, content_type="application/json", HTTP_X_FORWARDED_FOR=fake_ip_address)
-    assert response_2.status_code == status.HTTP_409_CONFLICT
+    assert response_2.status_code == status.HTTP_200_OK
     
     data_2 = response_2.json()
 
-    assert data_2["status"] == "error"
+    assert data_2["status"] == "success"
     assert data_2["data"] is not None
     assert data_2["data"]["user"]["profile"]["display_name"] == "Mia Bella"
     

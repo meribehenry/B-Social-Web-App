@@ -12,8 +12,8 @@ api_success_response_handler, api_error_response_handler = APISuccessResponseHan
 
 class CreateListReportsView(APIView):
 
-    def get_permissions(self, request):
-        if request.method == "POST":
+    def get_permissions(self):
+        if self.request.method == "POST":
             return [IsAuthenticated, IsActive]
         return [IsAuthenticated, IsActive, IsAdminOrModerator]
 

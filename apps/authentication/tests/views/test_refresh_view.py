@@ -6,6 +6,8 @@ from apps.account.service import SessionService
 from rest_framework.test import APIRequestFactory
 import pytest
 
+from apps.authentication.tests.conftest import get_db_user
+
 
 factory = APIRequestFactory()
 
@@ -19,6 +21,7 @@ def get_request():
             
             return request
         return _make_request
+
 
 @pytest.mark.django_db
 def test_refresh_view_succeeds(
@@ -72,14 +75,21 @@ def test_refresh_view_succeeds(
 
 @pytest.mark.django_db
 def test_refresh_view_fails_invalid_refresh_token(
-    create_verified_user,
+    mocker,
+    verified_user_data_to_create,
+    get_db_user,
+    get_request,
     api_client, 
     mock_app_cache_for_jwt_tokens,
     mock_rate_limit_redis,
     fake_ip_address
     ):
 
-    user = create_verified_user
+    mock_send_new_login_email = mocker.patch("apps.account.service.send_new_login_email_task.delay")
+
+    data= verified_user_data_to_create
+    user = get_db_user(data)
+
     jwt_app_cache = mock_app_cache_for_jwt_tokens
     rate_redis = mock_rate_limit_redis
 
@@ -87,19 +97,20 @@ def test_refresh_view_fails_invalid_refresh_token(
     refresh_token_str = str(refresh_token)
     
     url = reverse("token-refresh")
+    request = get_request("token-refresh")
 
-    api_client.cookies["refresh_token"] = refresh_token_str + "1"
+    request.META["REMOTE_ADDR"] = fake_ip_address
+
+    session = SessionService().create_session(user.id, user.email, request, str(refresh_token))
+
+    api_client.cookies["refresh_token"] = f"{str(session.id)}.{refresh_token_str}" + "1"
 
     response = api_client.post(url, content_type="application/json", HTTP_X_FORWARDED_FOR=fake_ip_address)
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST
-    assert jwt_app_cache.get(f"revoked_refresh:{refresh_token["jti"]}") is None
-
-    outstanding_refresh_token = OutstandingToken.objects.filter(jti=refresh_token["jti"])
-    assert BlacklistedToken.objects.filter(token=outstanding_refresh_token.first().id).exists() == False
 
     key = f"ratelimit:refresh:ip:{fake_ip_address}"
-    token_int = int(float(rate_redis.hget(key, "tokens")))
+    token_int = int(float(rate_redis.hget(key, "tokens"))) 
     assert token_int == 9
 
     data = response.json()
@@ -107,33 +118,45 @@ def test_refresh_view_fails_invalid_refresh_token(
 
 
 @pytest.mark.django_db
-def test_refresh_view_fails_refresh_token_blacklisted(
-    create_verified_user,
+def test_refresh_view_fails_session_revoked(
+    mocker,
+    verified_user_data_to_create,
+    get_db_user,
+    get_request,
     api_client, 
     mock_app_cache_for_jwt_tokens,
     mock_rate_limit_redis,
     fake_ip_address
     ):
 
-    user = create_verified_user
+    mock_send_new_login_email = mocker.patch("apps.account.service.send_new_login_email_task.delay")
+
+    data = verified_user_data_to_create
+    user = get_db_user(data)
+
     jwt_app_cache = mock_app_cache_for_jwt_tokens
     rate_redis = mock_rate_limit_redis
 
     refresh_token = RefreshToken().for_user(user)
     refresh_token_str = str(refresh_token)
-    refresh_token.blacklist()
     
     url = reverse("token-refresh")
+    
+    request = get_request("token-refresh")
 
-    api_client.cookies["refresh_token"] = refresh_token_str
+    request.META["REMOTE_ADDR"] = fake_ip_address
+
+    session = SessionService().create_session(user.id, user.email, request, refresh_token_str)
+    SessionService().revoke_session_for_service(str(session.id))
+
+    api_client.cookies["refresh_token"] = f"{str(session.id)}.{refresh_token_str}"
 
     response = api_client.post(url, content_type="application/json", HTTP_X_FORWARDED_FOR=fake_ip_address)
 
-    assert response.status_code == status.HTTP_400_BAD_REQUEST
-    assert jwt_app_cache.get(f"revoked_refresh:{refresh_token["jti"]}") is None # Has not been added to redis yet
-
-    outstanding_refresh_token = OutstandingToken.objects.filter(jti=refresh_token["jti"])
-    assert BlacklistedToken.objects.filter(token=outstanding_refresh_token.first().id).exists() == True
+    assert response.status_code == status.HTTP_401_UNAUTHORIZED
+    assert jwt_app_cache.zcard(f"revoked_sessions") is not None 
+    assert SessionService().get_session_model().objects.filter(id=session.id).first().is_revoked == True
+    
 
     key = f"ratelimit:refresh:ip:{fake_ip_address}"
     token_int = int(float(rate_redis.hget(key, "tokens")))
@@ -145,14 +168,20 @@ def test_refresh_view_fails_refresh_token_blacklisted(
 
 @pytest.mark.django_db
 def test_refresh_view_fails_too_many_attempts(
-    create_verified_user,
+    mocker,
+    verified_user_data_to_create,
+    get_db_user,
+    get_request,
     api_client, 
     mock_app_cache_for_jwt_tokens,
     mock_rate_limit_redis,
     fake_ip_address
     ):
 
-    user = create_verified_user
+    mock_send_new_login_email = mocker.patch("apps.account.service.send_new_login_email_task.delay")
+
+    data = verified_user_data_to_create
+    user = get_db_user(data)
     jwt_app_cache = mock_app_cache_for_jwt_tokens
     rate_redis = mock_rate_limit_redis
 
@@ -160,16 +189,20 @@ def test_refresh_view_fails_too_many_attempts(
     refresh_token_str = str(refresh_token)
     
     url = reverse("token-refresh")
+    
+    request = get_request("token-refresh")
 
-    api_client.cookies["refresh_token"] = refresh_token_str
+    request.META["REMOTE_ADDR"] = fake_ip_address
+
+    session = SessionService().create_session(user.id, user.email, request, str(refresh_token))
+    api_client.cookies["refresh_token"] = f"{str(session.id)}.{refresh_token_str}"
 
     response_1 = api_client.post(url, content_type="application/json", HTTP_X_FORWARDED_FOR=fake_ip_address)
     assert response_1.status_code == status.HTTP_200_OK
 
-    assert jwt_app_cache.get(f"revoked_refresh:{refresh_token["jti"]}") == "0"
+    assert jwt_app_cache.zcard(f"revoked_sessions") == 0
 
-    outstanding_refresh_token = OutstandingToken.objects.filter(jti=refresh_token["jti"])
-    assert BlacklistedToken.objects.filter(token=outstanding_refresh_token.first().id).exists() == False
+    assert SessionService().get_session_model().objects.filter(id=session.id).first().is_revoked == False
 
     key = f"ratelimit:refresh:ip:{fake_ip_address}"
     token_int = int(float(rate_redis.hget(key, "tokens")))

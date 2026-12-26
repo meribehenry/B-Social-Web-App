@@ -50,7 +50,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Global'
+                $ref: '#/components/schemas/Global Error'
               examples:
                 Unauthorized:
                   value:
@@ -62,7 +62,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Global'
+                $ref: '#/components/schemas/Global Error'
               examples:
                 RefreshTokenNotFoundInTheRequest:
                   value:
@@ -75,7 +75,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Global'
+                $ref: '#/components/schemas/Global Error'
               examples:
                 InternalServerError:
                   value:
@@ -110,7 +110,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Global'
+                $ref: '#/components/schemas/Error 400'
               examples:
                 ValidationError:
                   value:
@@ -124,7 +124,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Global'
+                $ref: '#/components/schemas/Global Error'
               examples:
                 Unauthorized:
                   value:
@@ -136,7 +136,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Global'
+                $ref: '#/components/schemas/Global Error'
               examples:
                 RefreshTokenNotFoundInTheRequest:
                   value:
@@ -156,7 +156,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Global'
+                $ref: '#/components/schemas/Global Error'
               examples:
                 InternalServerError:
                   value:
@@ -200,7 +200,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Global'
+                $ref: '#/components/schemas/Error 400'
               examples:
                 ValidationError:
                   value:
@@ -214,7 +214,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Global'
+                $ref: '#/components/schemas/Global Error'
               examples:
                 Unauthorized:
                   value:
@@ -226,7 +226,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Global'
+                $ref: '#/components/schemas/Global Error'
               examples:
                 SessionNotFound:
                   value:
@@ -239,7 +239,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Global'
+                $ref: '#/components/schemas/Global Error'
               examples:
                 SessionAlreadyRevokedOrExpired:
                   value:
@@ -252,7 +252,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Global'
+                $ref: '#/components/schemas/Global Error'
               examples:
                 InternalServerError:
                   value:
@@ -1377,20 +1377,32 @@ components:
       required:
       - access
       - refresh
+    Error 400:
+      type: object
+      properties:
+        status_code:
+          type: integer
+        message:
+          type: string
+        error:
+          type: string
+        field_errors:
+          type: object
+          additionalProperties: {}
+          nullable: true
+      required:
+      - error
+      - field_errors
+      - message
+      - status_code
     Global:
       type: object
       properties:
-        status:
-          type: string
         status_code:
           type: integer
         message:
           type: string
         data:
-          type: object
-          additionalProperties: {}
-          nullable: true
-        field_errors:
           type: object
           additionalProperties: {}
           nullable: true
@@ -1400,10 +1412,21 @@ components:
           nullable: true
       required:
       - data
-      - field_errors
       - message
       - pagination
-      - status
+      - status_code
+    Global Error:
+      type: object
+      properties:
+        status_code:
+          type: integer
+        message:
+          type: string
+        error:
+          type: string
+      required:
+      - error
+      - message
       - status_code
   securitySchemes:
     bearerAuth:

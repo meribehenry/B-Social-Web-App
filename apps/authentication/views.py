@@ -1,6 +1,5 @@
 from rest_framework import status
 from rest_framework.response import Response
-from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.views import TokenRefreshView
@@ -8,6 +7,7 @@ from .serializers import BSocialTokenRefreshSerializer
 from .services.b_social_auth import BSocialAuthService
 from core.response import APISuccessResponseHandler, APIErrorResponseHandler
 from core.logger.logger_client import get_logger
+from core.view import BaseView
 from . import throttle
 
 
@@ -17,7 +17,7 @@ api_error_response_handler = APIErrorResponseHandler()
 logger = get_logger(__name__)
 
 
-class RegristrationView(APIView):
+class RegristrationView(BaseView):
     throttle_classes = [throttle.RegisterTokenBucketThrottle]
 
     def post(self, request):
@@ -40,7 +40,7 @@ class RegristrationView(APIView):
             )
 
 
-class LoginView(APIView):
+class LoginView(BaseView):
     throttle_classes = [throttle.LoginTokenBucketThrottle]
 
     def post(self, request):
@@ -65,7 +65,7 @@ class LoginView(APIView):
             )
 
 
-class VerifyOTPView(APIView):
+class VerifyOTPView(BaseView):
     throttle_classes = [throttle.OTPVerificationTokenBucketThrottle]
 
     def post(self, request):
@@ -98,7 +98,7 @@ class VerifyOTPView(APIView):
             )
     
 
-class ResendOTPView(APIView):
+class ResendOTPView(BaseView):
     throttle_classes = [throttle.ResendOTPTokenBucketThrottle]
 
     def post(self, request):
@@ -119,7 +119,7 @@ class ResendOTPView(APIView):
             )
     
 
-class PasswordResetRequestView(APIView):
+class PasswordResetRequestView(BaseView):
     throttle_classes = [throttle.PasswordResetRequestTokenBucketThrottle]
 
     def post(self, request):
@@ -140,7 +140,7 @@ class PasswordResetRequestView(APIView):
             )
     
 
-class PasswordResetView(APIView):
+class PasswordResetView(BaseView):
     throttle_classes = [throttle.PasswordResetTokenBucketThrottle]
     
     def post(self, request):
@@ -193,7 +193,7 @@ class BSocialTokenRefreshView(TokenRefreshView):
         return Response(data, status=status.HTTP_200_OK)
 
 
-class LogoutView(APIView):
+class LogoutView(BaseView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):

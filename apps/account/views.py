@@ -1,15 +1,15 @@
-from rest_framework.views import APIView
 from apps.account.service import SessionService
 from core.permission import IsActive
 from core.response import APISuccessResponseHandler, APIErrorResponseHandler
 from rest_framework.permissions import IsAuthenticated
+from core.view import BaseView
 from .schema import list_sessions_schema, log_out_all_schema, revoke_a_session_schema
 
 
 api_success_response_handler, api_error_response_handler = APISuccessResponseHandler(), APIErrorResponseHandler()
 
 
-class ListDeleteAllSessionsView(APIView):
+class ListDeleteAllSessionsView(BaseView):
     permission_classes = [IsAuthenticated, IsActive]
 
     @list_sessions_schema
@@ -49,7 +49,7 @@ class ListDeleteAllSessionsView(APIView):
         )
 
 
-class DeleteSessionView(APIView):
+class DeleteSessionView(BaseView):
     permission_classes = [IsAuthenticated, IsActive]
 
     @revoke_a_session_schema

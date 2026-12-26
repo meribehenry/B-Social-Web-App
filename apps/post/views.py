@@ -1,4 +1,3 @@
-from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
 from core.permission import IsActive
 from .models import Post
@@ -7,13 +6,14 @@ from rest_framework import generics
 from .serializer import PostSerializer
 from core.response import APIErrorResponseHandler, APISuccessResponseHandler
 from . import throttle
+from core.view import BaseView
 
 
 api_success_response = APISuccessResponseHandler()
 api_error_response = APIErrorResponseHandler()
 
 
-class CreatePostView(APIView):
+class CreatePostView(BaseView):
     permission_classes = [IsAuthenticated, IsActive]
     throttle_classes = [throttle.CreatePostTokenBucketThrottle]
 
@@ -35,7 +35,7 @@ class CreatePostView(APIView):
         )
 
 
-class EditPostView(APIView):
+class EditPostView(BaseView):
     throttle_classes = [throttle.EditPostTokenBucketThrottle]
     permission_classes = [IsAuthenticated, IsActive]
 
@@ -64,7 +64,7 @@ class ViewPostView(generics.RetrieveAPIView):
     serializer_class = PostSerializer
 
 
-class ViewPostsView(APIView):
+class ViewPostsView(BaseView):
     permission_classes = [IsAuthenticated, IsActive]
 
     def get(self, request):
@@ -84,7 +84,7 @@ class ViewPostsView(APIView):
         )
 
 
-class DeletePostView(APIView):
+class DeletePostView(BaseView):
     permission_classes = [IsAuthenticated, IsActive]
 
     def delete(self, request, *args, **kwargs):
@@ -106,7 +106,7 @@ class DeletePostView(APIView):
         )
 
 
-class CreateListPostDispatcherView(APIView):
+class CreateListPostDispatcherView(BaseView):
 
     def get(self, request, *args, **kwargs):
         return ViewPostsView.as_view()(request._request, *args, **kwargs)
@@ -115,7 +115,7 @@ class CreateListPostDispatcherView(APIView):
         return CreatePostView.as_view()(request._request, *args, **kwargs)
 
 
-class ViewEditDeletePostDispatcherView(APIView):
+class ViewEditDeletePostDispatcherView(BaseView):
 
     def get(self, request, *args, **kwargs):
         view = ViewPostView.as_view()

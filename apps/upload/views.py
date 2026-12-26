@@ -1,5 +1,6 @@
 from core.permission import IsActive
 from core.response import APIErrorResponseHandler, APISuccessResponseHandler
+from core.view import BaseView
 from .service import UploadService
 from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
@@ -10,7 +11,7 @@ api_error_response_handler = APIErrorResponseHandler()
 api_success_response_handler = APISuccessResponseHandler()
 
 
-class UploadMediaFileView(APIView):
+class UploadMediaFileView(BaseView):
     permission_classes = [IsAuthenticated, IsActive]
 
     def post(self, request):

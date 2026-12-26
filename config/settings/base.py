@@ -114,6 +114,25 @@ SPECTACULAR_SETTINGS = {
     "CONTACT": {"name": "API Support", "email": "meribehenry09@gmail.com", "phone": "+ 234 704 896 7403"},
     "LICENSE": {"name": "MIT"},
 
+    "SECURITY": [{"bearerAuth": []}],
+    "APPEND_COMPONENTS": {
+        "securitySchemes": {
+            "bearerAuth": {
+                "type": "http",
+                "scheme": "bearer",
+                "bearerFormat": "JWT",
+                "description": "Access token. Put: Bearer <your_access_token>",
+            },
+            # Second auth, only for refresh
+            "refreshCookieAuth": {
+                "type": "apiKey",
+                "in": "cookie",
+                "name": "refresh_token",
+                "description": "Refresh token stored in HttpOnly cookie. Set on login.",
+            },
+        }
+    },
+
     "SWAGGER_UI_DIST": "SIDECAR",
     "SWAGGER_UI_FAVICON_HREF": "SIDECAR",
     "REDOC_DIST": "SIDECAR",

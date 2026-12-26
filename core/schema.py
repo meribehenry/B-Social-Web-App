@@ -6,15 +6,36 @@ def get_global_inline_serializer(name="Global"):
     return inline_serializer(
         name= name,
         fields={
-            "status": serializers.CharField(),
             "status_code": serializers.IntegerField(),
             "message": serializers.CharField(),
             "data": serializers.DictField(allow_null=True),
-            "field_errors": serializers.DictField(allow_null=True),
             "pagination": serializers.DictField(allow_null=True),
         }
     )
 
+def get_global_error_inline_serializer(name="Global Error"):
+    return inline_serializer(
+        name= name,
+        fields={
+            "status_code": serializers.IntegerField(),
+            "message": serializers.CharField(),
+            "error": serializers.CharField(),
+        }
+    )
+
+def get_error_inline_serializer_for_400(name="Error 400"):
+    return inline_serializer(
+        name= name,
+        fields={
+            "status_code": serializers.IntegerField(),
+            "message": serializers.CharField(),
+            "error": serializers.CharField(),
+            "field_errors": serializers.DictField(allow_null=True),
+        }
+    )
+
+ERROR_RESPONSE_SCHEMA = get_global_error_inline_serializer()
+ERROR_RESPONSE_SCHEMA_FOR_400 = get_error_inline_serializer_for_400()
 
 PAGINATION_DICT = {
         "next": "http://b-social-api.com/api/v1/posts?cursor=940i3ffmkmk3o3kekmg",

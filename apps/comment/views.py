@@ -1,4 +1,3 @@
-from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
 from core.permission import IsActive
 from .models import Comment
@@ -7,6 +6,8 @@ from rest_framework import generics
 from .serializer import CommentSerializer
 from core.response import APIErrorResponseHandler, APISuccessResponseHandler
 from . import throttle
+from core.view import BaseView
+
 
 
 
@@ -14,7 +15,7 @@ api_success_response = APISuccessResponseHandler()
 api_error_response = APIErrorResponseHandler()
 
 
-class CreateCommentView(APIView):
+class CreateCommentView(BaseView):
     permission_classes = [IsAuthenticated, IsActive]
     throttle_classes = [throttle.CreateCommentTokenBucketThrottle]
 
@@ -36,7 +37,7 @@ class CreateCommentView(APIView):
         )
 
 
-class EditCommentReplyView(APIView):
+class EditCommentReplyView(BaseView):
     permission_classes = [IsAuthenticated, IsActive]
     throttle_classes = [throttle.EditCommentTokenBucketThrottle]
 
@@ -63,7 +64,7 @@ class ViewCommentReplyView(generics.RetrieveAPIView):
     serializer_class = CommentSerializer
 
 
-class ViewCommentsView(APIView):
+class ViewCommentsView(BaseView):
     permission_classes = [IsAuthenticated, IsActive]
 
     def get(self, request, *args, **kwargs):
@@ -84,7 +85,7 @@ class ViewCommentsView(APIView):
         )
 
 
-class DeleteCommentReplyView(APIView):
+class DeleteCommentReplyView(BaseView):
     permission_classes = [IsAuthenticated, IsActive]
 
     def delete(self, request, *args, **kwargs):
@@ -105,7 +106,7 @@ class DeleteCommentReplyView(APIView):
         )
 
 
-class ViewEditDeleteCommentDispatcherView(APIView):
+class ViewEditDeleteCommentDispatcherView(BaseView):
 
     def get(self, request, *args, **kwargs):
         view = ViewCommentReplyView.as_view()
@@ -122,7 +123,7 @@ class ViewEditDeleteCommentDispatcherView(APIView):
 
 """ -------------- THIS IS FOR REPLY SPECIFIC VIEW --------------- """
 
-class CreateReplyView(APIView):
+class CreateReplyView(BaseView):
     permission_classes = [IsAuthenticated, IsActive]
     throttle_classes = [throttle.CreateCommentTokenBucketThrottle]
 
@@ -144,7 +145,7 @@ class CreateReplyView(APIView):
         )
 
 
-class ViewRepliesView(APIView):
+class ViewRepliesView(BaseView):
     permission_classes = [IsAuthenticated, IsActive]
 
     def get(self, request, *args, **kwargs):
@@ -166,7 +167,7 @@ class ViewRepliesView(APIView):
         )
 
 
-class CreateListCommentDispatcherView(APIView):
+class CreateListCommentDispatcherView(BaseView):
 
     def get(self, request, *args, **kwargs):
         return ViewCommentsView.as_view()(request._request, *args, **kwargs)
@@ -175,7 +176,7 @@ class CreateListCommentDispatcherView(APIView):
         return CreateCommentView.as_view()(request._request, *args, **kwargs)
 
 
-class CreateListReplyDispatcherView(APIView):
+class CreateListReplyDispatcherView(BaseView):
 
     def get(self, request, *args, **kwargs):
         return ViewRepliesView.as_view()(request._request, *args, **kwargs)

@@ -1,11 +1,12 @@
 from django.http import StreamingHttpResponse
-from rest_framework.views import APIView
+from rest_framework_simplejwt.authentication import JWTAuthentication
 from apps.notification.service import NotificationService
 from core.clients.redis_client import get_app_redis_client
 from core.permission import IsActive
 from core.response import APISuccessResponseHandler, APIErrorResponseHandler
 from adrf import views as async_views
 from rest_framework.permissions import IsAuthenticated
+from core.view import BaseView
 import time
 
 
@@ -13,7 +14,7 @@ import time
 api_success_response_handler, api_error_response_handler = APISuccessResponseHandler(), APIErrorResponseHandler()
 
 
-class NotificationView(APIView):
+class NotificationView(BaseView):
     permission_classes = [IsAuthenticated, IsActive]
 
     def get(self, request):
@@ -50,7 +51,7 @@ class NotificationView(APIView):
         )
 
 
-class MarkNotificationAsReadView(APIView):
+class MarkNotificationAsReadView(BaseView):
     permission_classes = [IsAuthenticated, IsActive]
 
     def patch(self, request):
@@ -70,7 +71,7 @@ class MarkNotificationAsReadView(APIView):
         )
 
 
-class NotificationCountView(APIView):
+class NotificationCountView(BaseView):
     permission_classes = [IsAuthenticated, IsActive]
 
     def get(self, request):
@@ -91,6 +92,7 @@ class NotificationCountView(APIView):
 
 
 class NotificationStreamView(async_views.APIView):
+    authentication_classes = [JWTAuthentication]
     permission_classes = [IsAuthenticated, IsActive]
 
     async def get(self, request):
@@ -110,7 +112,7 @@ class NotificationStreamView(async_views.APIView):
         return response
 
 
-class DeleteNotificationView(APIView):
+class DeleteNotificationView(BaseView):
     permission_classes = [IsAuthenticated, IsActive]
     
     def delete(self, request, *args, **kwargs):

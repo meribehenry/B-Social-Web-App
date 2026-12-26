@@ -1,15 +1,15 @@
 from rest_framework import generics
 from rest_framework.permissions import IsAuthenticated
-from rest_framework.views import APIView
 from apps.user.service import ProfileService, UserService
 from core.permission import IsActive
 from core.response import APIErrorResponseHandler, APISuccessResponseHandler
+from core.view import BaseView
 
 api_error_response_handler = APIErrorResponseHandler()
 api_success_response_handler = APISuccessResponseHandler()
 
 
-class GetUserView(APIView):
+class GetUserView(BaseView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, *args, **kwargs):
@@ -55,7 +55,7 @@ class ViewUserProfileView(generics.RetrieveAPIView):
         )
 
 
-class EditProfileView(APIView):
+class EditProfileView(BaseView):
     permission_classes = [IsAuthenticated, IsActive]
 
     def patch(self, request, *args, **kwargs):
@@ -79,7 +79,7 @@ class EditProfileView(APIView):
         )
     
 
-class ViewEditProfileDispatcherView(APIView):
+class ViewEditProfileDispatcherView(BaseView):
 
     def get(self, request, *args, **kwargs):
         view = ViewUserProfileView.as_view()

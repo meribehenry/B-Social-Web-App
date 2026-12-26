@@ -1,8 +1,7 @@
-from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
 from core.permission import IsActive
 from .service import FollowerService
-from rest_framework import generics
+from core.view import BaseView
 from core.response import APIErrorResponseHandler, APISuccessResponseHandler
 
 
@@ -10,7 +9,7 @@ api_success_response_handler = APISuccessResponseHandler()
 api_error_response_handler = APIErrorResponseHandler()
 
 
-class FollowView(APIView):
+class FollowView(BaseView):
     permission_classes = [IsAuthenticated, IsActive]
 
     def post(self, request, *args, **kwargs):
@@ -73,7 +72,7 @@ class FollowView(APIView):
         )
 
 
-class GetFollowersView(APIView):
+class GetFollowersView(BaseView):
     permission_classes = [IsAuthenticated, IsActive]
 
     def get(self, request, *args, **kwargs):
@@ -97,7 +96,7 @@ class GetFollowersView(APIView):
         )
 
 
-class GetFollowingView(APIView):
+class GetFollowingView(BaseView):
     permission_classes = [IsAuthenticated, IsActive]
 
     def get(self, request, *args, **kwargs):

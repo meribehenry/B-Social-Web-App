@@ -1,15 +1,16 @@
-from rest_framework.views import APIView
 from apps.feedback.service import FeedbackService
 from core.permission import IsActive
 from core.response import APISuccessResponseHandler, APIErrorResponseHandler
 from rest_framework.permissions import IsAuthenticated
+from core.view import BaseView
+
 
 
 
 api_success_response_handler, api_error_response_handler = APISuccessResponseHandler(), APIErrorResponseHandler()
 
 
-class CreateListFeedbacksView(APIView):
+class CreateListFeedbacksView(BaseView):
     permission_classes = [IsAuthenticated, IsActive]
 
     def get(self, request):

@@ -1,6 +1,5 @@
-from rest_framework.views import APIView
-
 from core.permission import IsActive
+from core.view import BaseView
 from .service import SavePostService
 from core.response import APISuccessResponseHandler, APIErrorResponseHandler
 from rest_framework.permissions import IsAuthenticated
@@ -11,7 +10,7 @@ from rest_framework.permissions import IsAuthenticated
 api_success_response_handler, api_error_response_handler = APISuccessResponseHandler(), APIErrorResponseHandler()
 
 
-class SaveDeletePostView(APIView):
+class SaveDeletePostView(BaseView):
     permission_classes = [IsAuthenticated, IsActive]
 
     def post(self, request, *args, **kwargs):
@@ -53,7 +52,7 @@ class SaveDeletePostView(APIView):
 
 
 
-class ViewSavedPostsView(APIView):
+class ViewSavedPostsView(BaseView):
     permission_classes = [IsAuthenticated, IsActive]
 
     def get(self, request, *args, **kwargs):

@@ -1,5 +1,4 @@
 from rest_framework import status
-from rest_framework.views import APIView
 from apps.analytics.services.ingestion_service import IngestionService
 from apps.analytics.services.retrieval_service import RetrieveAnalyticsService
 from apps.analytics.services.traffic_service import SiteTrafficService
@@ -7,6 +6,7 @@ from core.permission import IsAdmin, IsActive
 from core.response import APIErrorResponseHandler, APISuccessResponseHandler
 from .tasks import increment_metrics_task
 from rest_framework.permissions import IsAuthenticated
+from core.view import BaseView
 import uuid
 
 
@@ -14,7 +14,7 @@ import uuid
 api_success_response_handler, api_error_response_handler = APISuccessResponseHandler(), APIErrorResponseHandler()
 
 
-class IngestionView(APIView):
+class IngestionView(BaseView):
     permission_classes = [IsActive]
 
     def post(self, request):
@@ -34,7 +34,7 @@ class IngestionView(APIView):
         )
 
 
-class RecordSiteTrafficView(APIView):
+class RecordSiteTrafficView(BaseView):
 
     def post(self, request):
         result, error = SiteTrafficService().record_site_event(request)
@@ -53,7 +53,7 @@ class RecordSiteTrafficView(APIView):
         )
 
 
-class PostAnalyticsView(APIView):
+class PostAnalyticsView(BaseView):
     permission_classes = [IsAuthenticated, IsActive]
 
 
@@ -75,7 +75,7 @@ class PostAnalyticsView(APIView):
         )
 
 
-class CommentAnalyticsView(APIView):
+class CommentAnalyticsView(BaseView):
     permission_classes = [IsAuthenticated, IsActive]
 
     def get(self, request, *args, **kwargs):
@@ -96,7 +96,7 @@ class CommentAnalyticsView(APIView):
         )
 
 
-class SiteTrafficAnalyticsView(APIView):
+class SiteTrafficAnalyticsView(BaseView):
     permission_classes = [IsAuthenticated, IsAdmin, IsActive]
 
     def get(self, request, *args, **kwargs):
@@ -117,7 +117,7 @@ class SiteTrafficAnalyticsView(APIView):
         )
 
 
-class CountPostShareView(APIView):
+class CountPostShareView(BaseView):
     permission_classes = [IsAuthenticated, IsActive]
 
     def post(self, request, *args, **kwargs):
@@ -130,7 +130,7 @@ class CountPostShareView(APIView):
         )
 
 
-class CountCommentShareView(APIView):
+class CountCommentShareView(BaseView):
     permission_classes = [IsAuthenticated, IsActive]
 
     def post(self, request, *args, **kwargs):

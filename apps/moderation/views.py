@@ -1,14 +1,14 @@
-from rest_framework.views import APIView
 from apps.moderation.service import ModerationService
 from rest_framework.permissions import IsAuthenticated
 from core.permission import IsActive, IsAdmin, IsAdminOrModerator
 from core.response import APISuccessResponseHandler, APIErrorResponseHandler
+from core.view import BaseView
 
 
 api_success_response_handler, api_error_response_handler = APISuccessResponseHandler(), APIErrorResponseHandler()
 
 
-class TakeDownPostView(APIView):
+class TakeDownPostView(BaseView):
     permission_classes = [IsAuthenticated, IsActive, IsAdminOrModerator]
 
     def delete(self, request, *args, **kwargs):
@@ -30,7 +30,7 @@ class TakeDownPostView(APIView):
         )
 
 
-class TakeDownCommentReplyView(APIView):
+class TakeDownCommentReplyView(BaseView):
     permission_classes = [IsAuthenticated, IsActive, IsAdminOrModerator]
 
     def delete(self, request, *args, **kwargs):
@@ -52,7 +52,7 @@ class TakeDownCommentReplyView(APIView):
         )
 
 
-class ChangeUserStatusView(APIView):
+class ChangeUserStatusView(BaseView):
     permission_classes = [IsAuthenticated, IsActive, IsAdminOrModerator]
 
     def patch(self, request, *args, **kwargs):
@@ -73,7 +73,7 @@ class ChangeUserStatusView(APIView):
         )
 
 
-class ChangeUserRoleView(APIView):
+class ChangeUserRoleView(BaseView):
     permission_classes = [IsAuthenticated, IsActive, IsAdmin]
 
     def patch(self, request, *args, **kwargs):
